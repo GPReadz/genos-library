@@ -402,8 +402,13 @@ body[data-room="auth"] .actions .btn,body[data-room="auth"] .rooms{visibility:hi
 
 /* ---------- themes (Settings → Theme) ---------- */
 html[data-theme="otter"]{color-scheme:light;--soft-text:#2c4a73;--danger:#c0392b;--pill-read-bg:#e5f2df;--pill-read-line:#9cc98b;--pill-read-text:#2f6a22;--pill-dnf-bg:#fbe7e5;--pill-dnf-line:#e5a39b;--pill-dnf-text:#a33227;--case-wall:#f6eee2;--ink:#e9f4fb;--panel:#ffffff;--raise:#f1f7fc;--line:#cadeee;--text:#16325f;--muted:#5a7697;--accent:#2a78cb;--on-accent:#ffffff;--lily:#5c9e47;--wood:#b47c4f;--wood-dark:#7e5333;--otter:url("img/otter-lake.webp");--otter-badge:url("img/otter-float.webp");--gp-logo:url("img/gp-readz.webp")}
-html[data-theme="otter"] body{background:radial-gradient(60% 40% at 12% 8%,rgba(120,190,240,.28),transparent 70%),radial-gradient(50% 35% at 90% 30%,rgba(150,210,245,.25),transparent 70%),radial-gradient(70% 45% at 40% 100%,rgba(110,180,235,.22),transparent 70%),url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 width=%22160%22 height=%2260%22 viewBox=%220 0 160 60%22%3E%3Cpath d=%22M0 30 q20 -12 40 0 t40 0 t40 0 t40 0%22 stroke=%22%233a8fd6%22 stroke-width=%221.6%22 fill=%22none%22 opacity=%22.10%22/%3E%3Ccircle cx=%22128%22 cy=%2212%22 r=%222.2%22 fill=%22%233a8fd6%22 opacity=%22.10%22/%3E%3Ccircle cx=%2220%22 cy=%2250%22 r=%221.6%22 fill=%22%233a8fd6%22 opacity=%22.09%22/%3E%3C/svg%3E") 0 0/160px 60px,var(--ink);background-attachment:fixed}
-html[data-theme="otter"] .top{background:color-mix(in srgb,#ffffff 82%,transparent)}
+html[data-theme="otter"]{background:#2f7fc4}
+html[data-theme="otter"] body{background:transparent}
+html[data-theme="otter"] body::before{content:"";position:fixed;inset:0;z-index:-1;background:url("img/pond.webp") center top/cover no-repeat}
+html[data-theme="otter"] main{width:calc(100% - 40px);background:rgba(246,251,255,.88);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);border:1px solid rgba(255,255,255,.75);border-radius:20px;margin:18px auto 30px;box-shadow:0 14px 40px rgba(10,50,100,.28)}
+@media (max-width:640px){html[data-theme="otter"] main{width:auto;margin:10px 8px 24px;padding:16px 12px 50px;border-radius:16px}}
+html[data-theme="otter"] .otter-foot{filter:drop-shadow(0 6px 14px rgba(10,50,100,.35))}
+html[data-theme="otter"] .top{background:rgba(255,255,255,.78);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px)}
 html[data-theme="otter"] .brand{color:#16325f}
 html[data-theme="otter"] .overlay{background:rgba(22,50,95,.45)}
 html[data-theme="otter"] .case{box-shadow:inset 0 0 24px rgba(126,83,51,.25),0 10px 24px rgba(22,50,95,.12)}
@@ -637,7 +642,7 @@ function render(){
 }
 
 /* ---------- spines ---------- */
-const APP_VERSION="Nov 27 · lily pond otter";
+const APP_VERSION="Nov 28 · pond background";
 /* Phones keep an old copy of the page for a while. On open, fetch a fresh copy; if it is a newer version, reload once into it. */
 (async()=>{ try{
   const r=await fetch(location.pathname+location.search,{cache:"reload"}); if(!r.ok) return;
