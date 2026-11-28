@@ -642,7 +642,7 @@ function render(){
 }
 
 /* ---------- spines ---------- */
-const APP_VERSION="Nov 28 · pond background";
+const APP_VERSION="Nov 28 · themed widget";
 /* Phones keep an old copy of the page for a while. On open, fetch a fresh copy; if it is a newer version, reload once into it. */
 (async()=>{ try{
   const r=await fetch(location.pathname+location.search,{cache:"reload"}); if(!r.ok) return;
@@ -794,16 +794,17 @@ function renderSeries(){
 
 /* ---------- themes ---------- */
 const THEMES=[
-  {id:"library",name:"Walnut Library",desc:"The original: dark walnut shelves and gold.",c:{ink:"#14100d",panel:"#1f1914",text:"#f3ece2",muted:"#b4a796",accent:"#d8b36a",wood:"#4a3220"}},
-  {id:"otter",name:"River Otter",desc:"Bright lily-pond blues, otter-brown shelves and your GP Readz otters.",c:{ink:"#e9f4fb",panel:"#ffffff",text:"#16325f",muted:"#5a7697",accent:"#2a78cb",wood:"#b47c4f"},otter:true},
-  {id:"midnight",name:"Midnight",desc:"Deep navy with soft silver-blue.",c:{ink:"#0d1222",panel:"#151c31",text:"#eef1f8",muted:"#a3adc6",accent:"#b9c6f2",wood:"#2e3a5c"}},
-  {id:"rose",name:"Rosewood",desc:"Plum-dark wood with blush pink.",c:{ink:"#1c1317",panel:"#271a20",text:"#f7ecef",muted:"#c4a9b3",accent:"#eaa3b6",wood:"#5b3444"}}
+  {id:"library",name:"Walnut Library",desc:"The original: dark walnut shelves and gold.",c:{ink:"#14100d",panel:"#1f1914",text:"#f3ece2",muted:"#b4a796",accent:"#d8b36a",wood:"#4a3220"},w:{top:"#1d1611",bottom:"#14100d",card:"#241a12",text:"#f3ece2",muted:"#b4a796",accent:"#d8b36a"}},
+  {id:"otter",name:"River Otter",desc:"Bright lily-pond blues, otter-brown shelves and your GP Readz otters.",c:{ink:"#e9f4fb",panel:"#ffffff",text:"#16325f",muted:"#5a7697",accent:"#2a78cb",wood:"#b47c4f"},otter:true,w:{top:"#5fb0e6",bottom:"#1f6fb5",card:"#ffffff",text:"#16325f",muted:"#5a7697",accent:"#2a78cb",label:"#ffffff",labelText:"#16325f",image:"img/pond.webp",mascot:"img/otter-lake.webp"}},
+  {id:"midnight",name:"Midnight",desc:"Deep navy with soft silver-blue.",c:{ink:"#0d1222",panel:"#151c31",text:"#eef1f8",muted:"#a3adc6",accent:"#b9c6f2",wood:"#2e3a5c"},w:{top:"#1a2240",bottom:"#0d1222",card:"#1d2640",text:"#eef1f8",muted:"#a3adc6",accent:"#b9c6f2"}},
+  {id:"rose",name:"Rosewood",desc:"Plum-dark wood with blush pink.",c:{ink:"#1c1317",panel:"#271a20",text:"#f7ecef",muted:"#c4a9b3",accent:"#eaa3b6",wood:"#5b3444"},w:{top:"#2c1c24",bottom:"#1c1317",card:"#31222a",text:"#f7ecef",muted:"#c4a9b3",accent:"#eaa3b6"}}
 ];
 function applyTheme(id){
   const t=THEMES.find(x=>x.id===id)||THEMES[0];
   document.documentElement.dataset.theme=t.id;
   try{ localStorage.setItem("gl-theme",t.id); }catch(_){}
   const m=document.querySelector('meta[name="theme-color"]'); if(m) m.setAttribute("content",t.c.ink);
+  if(typeof scheduleWidget==="function") scheduleWidget();
   return t.id;
 }
 function themePicker(){
@@ -2372,13 +2373,17 @@ function widgetSnapshot(){
   // Older widget scripts pick from "albums", so while something is playing that's the only one offered.
   const albums = listening.length ? listening : sample(albumItems().filter(a => a.status !== "listened"), 12).map(albumCard);
   const readThisYear = all.filter(b => b.status === "read" && String(b.finished || "").startsWith(yr)).length;
-  return { reading, watching, listening, tbrPicks: picks, albums, tbrCount: tbr.length, readThisYear, updatedAt: new Date().toISOString() };
+  // The widget follows the theme picked in Settings; pictures are sent as full links the widget can download.
+  const th = THEMES.find(t => t.id === (document.documentElement.dataset.theme || "library")) || THEMES[0];
+  const abs = u => u ? new URL(u, location.href).href : undefined;
+  const theme = { id: th.id, ...th.w, image: abs(th.w.image), mascot: abs(th.w.mascot) };
+  return { reading, watching, listening, tbrPicks: picks, albums, tbrCount: tbr.length, readThisYear, theme, updatedAt: new Date().toISOString() };
 }
 function scheduleWidget(){ clearTimeout(widgetTimer); widgetTimer = setTimeout(writeWidget, 4000); }
 async function writeWidget(force){
   if(!UID || !SETTINGS.widgetCode || widgetMissing || !catalogLoaded) return;
   const snap = widgetSnapshot();
-  const key = JSON.stringify([snap.reading, snap.watching, snap.listening, snap.tbrCount, snap.readThisYear]);
+  const key = JSON.stringify([snap.reading, snap.watching, snap.listening, snap.tbrCount, snap.readThisYear, snap.theme.id]);
   if(!force && key === widgetKey && Date.now() - widgetWritten < 3 * 60 * 60 * 1000) return;
   const { error } = await sb.from("widget_snapshots").upsert({ user_id: UID, secret: SETTINGS.widgetCode, data: snap, updated_at: new Date().toISOString() });
   if(error){ if(/widget_snapshots|relation|schema cache/i.test(error.message || "")) widgetMissing = true; return; }

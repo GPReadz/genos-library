@@ -3,16 +3,19 @@
 // Home Screen is set to Clear or Tinted.
 // The app fills in the values below when you copy this script from Settings.
 
-import { HStack, Image, Script, Spacer, Text, VStack, Widget, fetch } from "scripting"
+import { HStack, Image, Script, Spacer, Text, VStack, Widget, ZStack, fetch } from "scripting"
 
 const SUPABASE_URL = "__SUPABASE_URL__"
 const SUPABASE_KEY = "__SUPABASE_KEY__"
 const WIDGET_CODE = "__WIDGET_CODE__"
 const APP_URL = "__APP_URL__"
 
-const ACCENT = "#d8b36a"
-const MUTED = "#b4a796"
-const CARD = "#241a12"
+// Colors follow the theme picked in the app (Settings → Theme); these are the Walnut Library defaults.
+type Theme = { id?: string; top?: string; bottom?: string; card?: string; text?: string; muted?: string; accent?: string; image?: string; mascot?: string; label?: string; labelText?: string }
+let T: Required<Pick<Theme, "top" | "bottom" | "card" | "text" | "muted" | "accent">> & Theme = { top: "#1d1611", bottom: "#14100d", card: "#241a12", text: "#f3ece2", muted: "#b4a796", accent: "#d8b36a" }
+let ACCENT = T.accent
+let MUTED = T.muted
+let CARD = T.card
 
 type Item = { title: string; sub?: string; cover?: string; color?: string }
 type Snapshot = {
@@ -23,6 +26,7 @@ type Snapshot = {
   listening?: Item[]
   tbrCount?: number
   readThisYear?: number
+  theme?: Theme
 }
 type Slot = { label: string; item: Item | null; square: boolean; path: string | null }
 
@@ -60,10 +64,10 @@ function cacheName(url: string, w: number, h: number): string {
   return `${CACHE}/${a.toString(36)}${b.toString(36)}.jpg`
 }
 
-async function coverFile(url: string | undefined, w: number, h: number, square: boolean): Promise<string | null> {
+async function coverFile(url: string | undefined, w: number, h: number, square: boolean, png = false): Promise<string | null> {
   if (!url) return null
   const pw = Math.round(w * 2), ph = Math.round((square ? w : h) * 2)
-  const path = cacheName(url, pw, ph)
+  const path = cacheName(url, pw, ph).replace(/\.jpg$/, png ? ".png" : ".jpg")
   try {
     if (!FileManager.existsSync(CACHE)) FileManager.createDirectorySync(CACHE, true)
     if (FileManager.existsSync(path)) return path
@@ -80,7 +84,7 @@ async function coverFile(url: string | undefined, w: number, h: number, square: 
       { width: pw, height: ph },
       { position: { x: (img.width - sw) / 2, y: (img.height - sh) / 2 }, size: { width: sw, height: sh } }
     ) || img.preparingThumbnail({ width: pw, height: ph })
-    const jpg = small && small.toJPEGData(0.85)
+    const jpg = small && (png ? small.toPNGData() : small.toJPEGData(0.85))
     if (!jpg) return null
     FileManager.writeAsDataSync(path, jpg)
     return path
@@ -138,11 +142,16 @@ function Cover({ slot, w, h }: { slot: Slot; w: number; h: number }) {
   </VStack>
 }
 
+function Label({ text }: { text: string }) {
+  // On a picture background (River Otter's pond), labels sit on a small white tag so they stay readable.
+  if (T.label) return <Text font={8} fontWeight="bold" foregroundStyle={(T.labelText || T.text) as any} lineLimit={1}
+    padding={{ leading: 5, trailing: 5, top: 1, bottom: 1 }} widgetBackground={{ style: T.label as any, shape: { type: "capsule" } as any }}>{text.toUpperCase()}</Text>
+  return <Text font={8} fontWeight="semibold" foregroundStyle={ACCENT} lineLimit={1}>{text.toUpperCase()}</Text>
+}
+
 function SlotView({ slot, w, h }: { slot: Slot; w: number; h: number }) {
   return <VStack spacing={3} alignment="leading">
-    <Text font={8} fontWeight="semibold" foregroundStyle={ACCENT} lineLimit={1}>
-      {slot.label.toUpperCase()}
-    </Text>
+    <Label text={slot.label} />
     <Cover slot={slot} w={w} h={h} />
   </VStack>
 }
@@ -163,7 +172,18 @@ async function main() {
   const size = Widget.displaySize
   const family = Widget.family
   const pad = 12, gap = 14, labelH = 13
-  const bg = { light: "#1d1611", dark: "#14100d" } as any
+  if (data && data.theme) { T = { ...T, ...data.theme } as any; ACCENT = T.accent; MUTED = T.muted; CARD = T.card }
+  const bg = { gradient: [{ color: T.top, location: 0 }, { color: T.bottom, location: 1 }], startPoint: { x: 0.5, y: 0 }, endPoint: { x: 0.5, y: 1 } } as any
+  // A picture background (the pond) sits behind everything; it keeps its colors on Clear and Tinted Home Screens too.
+  const backPath = data && T.image ? await coverFile(T.image, size.width, size.height, false) : null
+  const mascotPath = data && T.mascot && family === "systemLarge" ? await coverFile(T.mascot, 26, 24, false, true) : null
+  const bgOr = backPath ? undefined as any : bg
+  const Back = ({ children }: { children: any }) => backPath
+    ? <ZStack widgetURL={APP_URL} frame={{ maxWidth: "infinity", maxHeight: "infinity" }}>
+        <Image filePath={backPath} resizable scaleToFill widgetAccentedRenderingMode="fullColor" frame={{ width: size.width, height: size.height }} />
+        {children}
+      </ZStack>
+    : children
 
   if (!data) {
     Widget.present(<VStack padding={12} alignment="leading" widgetBackground={bg} widgetURL={APP_URL} frame={{ maxWidth: "infinity", maxHeight: "infinity", alignment: "topLeading" }}>
@@ -180,9 +200,9 @@ async function main() {
     const coverW = Math.round(coverH * 2 / 3)
     const r = (data.reading || [])[0] || null
     const [slot] = await withCovers([{ label: "Reading", item: r, square: false }], coverW, coverH)
-    Widget.present(<VStack widgetBackground={bg} widgetURL={APP_URL} frame={{ maxWidth: "infinity", maxHeight: "infinity" }}>
+    Widget.present(<Back><VStack widgetBackground={bgOr} widgetURL={APP_URL} frame={{ maxWidth: "infinity", maxHeight: "infinity" }}>
       <SlotView slot={slot} w={coverW} h={coverH} />
-    </VStack>, refresh)
+    </VStack></Back>, refresh)
     return
   }
 
@@ -196,16 +216,21 @@ async function main() {
     const rest = (data.tbrPicks || []).filter(b => !used.has(b.title)).sort(() => Math.random() - 0.5)
       .slice(0, count).map(b => ({ label: "On your TBR", item: b, square: false }))
     const [a, b] = await Promise.all([withCovers(top, w, coverH), withCovers(rest, w, coverH)])
-    Widget.present(<VStack spacing={10} padding={{ top: 14, bottom: 14, leading: pad, trailing: pad }} widgetBackground={bg} widgetURL={APP_URL} frame={{ maxWidth: "infinity", maxHeight: "infinity", alignment: "top" }}>
-      <HStack>
-        <Text font={{ name: "Georgia", size: 17 }} foregroundStyle="#f3ece2">Geno's Library</Text>
+    Widget.present(<Back><VStack spacing={10} padding={{ top: 14, bottom: 14, leading: pad, trailing: pad }} widgetBackground={bgOr} widgetURL={APP_URL} frame={{ maxWidth: "infinity", maxHeight: "infinity", alignment: "top" }}>
+      <HStack spacing={6}>
+        {mascotPath ? <Image filePath={mascotPath} resizable scaleToFit widgetAccentedRenderingMode="fullColor" frame={{ width: 26, height: 24 }} /> : null}
+        <Text font={{ name: "Georgia", size: 17 }} foregroundStyle={(T.label ? T.labelText || T.text : T.text) as any}
+          padding={T.label ? { leading: 8, trailing: 8, top: 2, bottom: 2 } : 0 as any}
+          widgetBackground={T.label ? { style: T.label as any, shape: { type: "capsule" } as any } : undefined as any}>Geno's Library</Text>
         <Spacer />
-        <Text font={10} foregroundStyle={MUTED}>{`${data.tbrCount || 0} TBR · ${data.readThisYear || 0} read this year`}</Text>
+        <Text font={10} foregroundStyle={(T.label ? T.labelText || T.text : MUTED) as any}
+          padding={T.label ? { leading: 6, trailing: 6, top: 1, bottom: 1 } : 0 as any}
+          widgetBackground={T.label ? { style: T.label as any, shape: { type: "capsule" } as any } : undefined as any}>{`${data.tbrCount || 0} TBR · ${data.readThisYear || 0} read this year`}</Text>
       </HStack>
       <Row slots={a} w={w} h={coverH} gap={g} />
       {b.length ? <Row slots={b} w={w} h={coverH} gap={g} /> : <Spacer />}
       <Spacer />
-    </VStack>, refresh)
+    </VStack></Back>, refresh)
     return
   }
 
@@ -215,11 +240,11 @@ async function main() {
   const coverW = Math.min(Math.round(coverH0 * 2 / 3), Math.floor((size.width - pad * 2 - gap * (list.length - 1)) / list.length))
   const coverH = Math.round(coverW * 1.5)
   const slots = await withCovers(list, coverW, coverH)
-  Widget.present(<HStack widgetBackground={bg} widgetURL={APP_URL} frame={{ maxWidth: "infinity", maxHeight: "infinity" }}>
+  Widget.present(<Back><HStack widgetBackground={bgOr} widgetURL={APP_URL} frame={{ maxWidth: "infinity", maxHeight: "infinity" }}>
     <Spacer />
     <Row slots={slots} w={coverW} h={coverH} gap={gap} />
     <Spacer />
-  </HStack>, refresh)
+  </HStack></Back>, refresh)
 }
 
 // Only draw when running on the Home Screen. (Running this file directly in
