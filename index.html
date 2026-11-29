@@ -60,6 +60,7 @@ main{max-width:1240px;margin:0 auto;padding:22px 20px 80px}
 .view-head{display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between;margin-bottom:16px}
 .view-head h1{font-family:var(--display);font-weight:400;font-size:28px;margin:0;text-wrap:balance}
 .sub{color:var(--muted);font-size:14px;margin:4px 0 0}
+.genre-on{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:0 0 12px}.genre-on .dot{width:10px;height:10px;border-radius:50%;display:inline-block}.genre-on .btn{padding:4px 10px;font-size:13px}
 .toolbar{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
 .search{flex:1 1 220px;background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:9px 12px;min-width:0}
 select.sel{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:9px 10px}
@@ -493,7 +494,7 @@ let db=null, assets=null, downloads=null, mcp=null;
 let catalog=new Map(), userDocs=new Map(), shelves=[], meta=null, seriesTab=new Map();
 let catalogLoaded=false, userLoaded=false;
 let ALL=[], allDirty=true;
-const ui={jOpen:new Set(),jYear:{book:"all",watch:"all",album:"all"},seriesSearch:"", seriesSort:"name", seriesLimit:30, hideEmpty:true, filter:"all", search:"", sort:"author", limit:PAGE, caseSearch:"", caseSort:"author", caseLimit:PAGE, listLimit:200};
+const ui={jOpen:new Set(),jYear:{book:"all",watch:"all",album:"all"},seriesSearch:"", seriesSort:"name", seriesLimit:30, hideEmpty:true, filter:"all", search:"", sort:"author", genre:(()=>{try{return localStorage.getItem("gl-main-genre")||""}catch(e){return ""}})(), limit:PAGE, caseSearch:"", caseSort:"author", caseLimit:PAGE, listLimit:200};
 const synCache=new Map();
 const main=document.getElementById("main");
 const syncEl=document.getElementById("sync");
@@ -519,12 +520,12 @@ const GENRE_ALIASES = {
 };
 const isNonfiction=g=>genreNames("Nonfiction").some(n=>norm(g).includes(n));
 function genreNames(name){ return [norm(name), ...(GENRE_ALIASES[name]||[]).map(norm)]; }
-function genreColor(genre){
-  const g=norm(genre); if(!g) return NEUTRAL;
+function genreGroup(genre){
+  const g=norm(genre); if(!g) return null;
   const rank=p=>p.name.startsWith("MM")?100+p.name.length:p.name==="Nonfiction"?99:p.name.length;
-  const hit=[...PALETTE].sort((a,b)=>rank(b)-rank(a)).find(p=>genreNames(p.name).some(n=>g.includes(n)));
-  return hit?hit.color:NEUTRAL;
+  return [...PALETTE].sort((a,b)=>rank(b)-rank(a)).find(p=>genreNames(p.name).some(n=>g.includes(n)))||null;
 }
+function genreColor(genre){ const hit=genreGroup(genre); return hit?hit.color:NEUTRAL; }
 function matches(shelf,b){
   const v=norm(shelf.value);
   switch(shelf.type){
@@ -642,7 +643,7 @@ function render(){
 }
 
 /* ---------- spines ---------- */
-const APP_VERSION="Nov 28 · themed widget";
+const APP_VERSION="Nov 29 · genre filter";
 /* Phones keep an old copy of the page for a while. On open, fetch a fresh copy; if it is a newer version, reload once into it. */
 (async()=>{ try{
   const r=await fetch(location.pathname+location.search,{cache:"reload"}); if(!r.ok) return;
@@ -706,14 +707,33 @@ function filterSearch(list,q){ q=norm(q); return q?list.filter(b=>norm(b.title+"
 function sortSelect(id,val){ return `<select class="sel" id="${id}" aria-label="Sort books">${[["author","Author"],["title","Title"],["genre","Genre"],["sheet","Sheet order"],["pages","Page count"]].map(([k,l])=>`<option value="${k}" ${val===k?"selected":""}>Sort: ${l}</option>`).join("")}</select>`; }
 
 /* ---------- main shelf ---------- */
+/* Genre filter for the Main Shelf: "c:<palette name>" = the whole color group (sub-genres included), "g:<genre>" = that exact genre, "none" = no genre set */
+function genreFilterHit(f,b){
+  if(!f) return true;
+  if(f==="none") return !norm(b.genre);
+  if(f.startsWith("c:")){ const gp=genreGroup(b.genre); return !!gp&&gp.name===f.slice(2); }
+  return norm(b.genre)===norm(f.slice(2));
+}
+function genreFilterLabel(f){ return f==="none"?"no-genre":f.slice(2); }
+function genreSelect(id,val,list){
+  const exact=new Map(); let blank=0;
+  list.forEach(b=>{ const g=String(b.genre||"").trim(); if(!g){blank++;return;} const k=norm(g); const e=exact.get(k); if(e) e.n++; else exact.set(k,{g,n:1}); });
+  const gc=new Map(); list.forEach(b=>{ const gp=genreGroup(b.genre); if(gp) gc.set(gp.name,(gc.get(gp.name)||0)+1); });
+  const groups=PALETTE.map(p=>({p,n:gc.get(p.name)||0})).filter(x=>x.n);
+  const opt=(v,l)=>`<option value="${esc(v)}" ${val===v?"selected":""}>${esc(l)}</option>`;
+  return `<select class="sel" id="${id}" aria-label="Filter by genre">${opt("","Genre: All")}
+    <optgroup label="Spine color groups">${groups.map(x=>opt("c:"+x.p.name,`${x.p.name} (${x.n})`)).join("")}</optgroup>
+    <optgroup label="Exact genre">${[...exact.values()].sort((a,b)=>a.g.localeCompare(b.g)).map(e=>opt("g:"+e.g,`${e.g} (${e.n})`)).join("")}${blank?opt("none",`No genre yet (${blank})`):""}</optgroup></select>`;
+}
 function renderMain(){
   const tbr=books().filter(b=>b.status==="tbr");
-  const list=filterSearch(tbr,ui.search).sort(SORTS[ui.sort]);
+  const list=filterSearch(tbr.filter(b=>genreFilterHit(ui.genre,b)),ui.search).sort(SORTS[ui.sort]);
   const shown=list.slice(0,ui.limit);
     let out=`<div class="view-head"><div><h1>Main Shelf</h1><p class="sub">${tbr.length.toLocaleString()} books on your TBR${meta&&meta.syncedAt?` · synced from your sheet ${esc(fmtDate(meta.syncedAt.slice(0,10)))}`:""}</p></div>
-    <div class="toolbar"><input class="search" id="q-main" type="search" placeholder="Search your TBR" value="${esc(ui.search)}" aria-label="Search your TBR">${sortSelect("s-main",ui.sort)}<button class="btn" type="button" data-import>Refresh from sheet</button><button class="btn" type="button" data-bulk="books">Add photos in bulk</button>${tbr.length?`<button class="btn primary" type="button" data-pick="">Pick my next read</button>`:""}</div></div>`;
+    <div class="toolbar"><input class="search" id="q-main" type="search" placeholder="Search your TBR" value="${esc(ui.search)}" aria-label="Search your TBR">${genreSelect("g-main",ui.genre,tbr)}${sortSelect("s-main",ui.sort)}<button class="btn" type="button" data-import>Refresh from sheet</button><button class="btn" type="button" data-bulk="books">Add photos in bulk</button>${tbr.length?`<button class="btn primary" type="button" data-pick="">Pick my next read</button>`:""}</div></div>`;
   if(!tbr.length) return out+`<div class="empty"><h2>Your Main Shelf is empty</h2><p>Sync your TBR sheet to stand every book up here, or add one by hand.</p></div>`;
-  if(!list.length) return out+`<div class="empty"><h2>No matches</h2><p>Nothing on your TBR matches that search.</p></div>`;
+  if(ui.genre) out+=`<p class="sub genre-on"><span class="dot" style="background:${ui.genre.startsWith("c:")?(PALETTE.find(p=>p.name===ui.genre.slice(2))||{}).color||NEUTRAL:ui.genre==="none"?NEUTRAL:genreColor(ui.genre.slice(2))}"></span>Showing ${list.length.toLocaleString()} ${esc(genreFilterLabel(ui.genre))} book${list.length===1?"":"s"} <button class="btn" type="button" id="g-main-clear">Show all genres</button></p>`;
+  if(!list.length) return out+`<div class="empty"><h2>No matches</h2><p>Nothing on your TBR matches ${ui.genre?"that genre"+(ui.search?" and search":""):"that search"}.</p></div>`;
   out+=`<div class="case">${shown.map(spineHTML).join("")}</div>`;
   if(list.length>shown.length) out+=`<div class="more">Showing ${shown.length.toLocaleString()} of ${list.length.toLocaleString()}<button class="btn" type="button" id="more-main">Show ${Math.min(PAGE,list.length-shown.length)} more</button></div>`;
   return out;
@@ -1002,6 +1022,9 @@ function wire(){
   if(g("s-series")) g("s-series").addEventListener("change",e=>{ui.seriesSort=e.target.value;ui.seriesLimit=30;render();});
   if(g("more-list")) g("more-list").addEventListener("click",()=>{ui.listLimit+=200;render();});
   if(g("s-main")) g("s-main").addEventListener("change",e=>{ui.sort=e.target.value;render();});
+  const setMainGenre=v=>{ ui.genre=v; ui.limit=PAGE; try{localStorage.setItem("gl-main-genre",v)}catch(e){} render(); };
+  if(g("g-main")) g("g-main").addEventListener("change",e=>setMainGenre(e.target.value));
+  if(g("g-main-clear")) g("g-main-clear").addEventListener("click",()=>setMainGenre(""));
   if(g("s-case")) g("s-case").addEventListener("change",e=>{ui.caseSort=e.target.value;render();});
   [["w-genre","genre"],["w-where","where"],["w-group","group"],["w-sort","sort"]].forEach(([id,k])=>{ if(g(id)) g(id).addEventListener("change",e=>{wui[k]=e.target.value;wui.limit=PAGE;render();}); });
   [["l-genre","genre"],["l-sort","sort"]].forEach(([id,k])=>{ if(g(id)) g(id).addEventListener("change",e=>{lui[k]=e.target.value;render();}); });
