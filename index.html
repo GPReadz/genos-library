@@ -504,7 +504,7 @@ const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&
 const norm=s=>(" "+String(s||"").toLowerCase()+" ").replace(/\bya\b/g,"young adult").replace(/\s+/g," ").trim();
 const blob=id=>!id?"":/^https?:\/\//i.test(id)?id:photoURL(id);
 const clean=v=>{const s=String(v??"").trim();return (!s||s.toUpperCase()==="N/A"||s==="Unknown")?"":s;};
-const splitList=s=>String(s||"").split(/[,;\n]/).map(x=>x.trim()).filter(x=>x&&x.toUpperCase()!=="N/A");
+const splitList=s=>String(s||"").split(/[,;\n]/).map(x=>x.trim()).filter(x=>x&&!/^(n\/a|no tropes?|none)$/i.test(x));
 const slug=s=>String(s||"").toLowerCase().normalize("NFKD").replace(/[^\w\s-]/g,"").trim().replace(/[\s_]+/g,"-").replace(/-+/g,"-").slice(0,60)||"x";
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 // Sub-genres that count as a main palette genre (color, shelves and key)
@@ -643,7 +643,7 @@ function render(){
 }
 
 /* ---------- spines ---------- */
-const APP_VERSION="Nov 29 · genre filter";
+const APP_VERSION="Nov 29 · no-tropes option";
 /* Phones keep an old copy of the page for a while. On open, fetch a fresh copy; if it is a newer version, reload once into it. */
 (async()=>{ try{
   const r=await fetch(location.pathname+location.search,{cache:"reload"}); if(!r.ok) return;
