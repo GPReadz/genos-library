@@ -215,6 +215,24 @@ label.f{display:flex;flex-direction:column;gap:5px;font-size:13px;color:var(--mu
 .facts dt{font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:var(--muted);font-weight:600}
 .facts dd{margin:2px 0 0;font-size:15px;font-variant-numeric:tabular-nums}
 .facts .wide{grid-column:1/-1}
+.prog{display:block;height:8px;border-radius:999px;background:color-mix(in srgb,var(--text) 14%,transparent);overflow:hidden}
+.prog>i{display:block;height:100%;width:var(--p,0%);background:var(--accent);border-radius:inherit}
+.progbox{margin:12px 0 0;padding:12px 14px;border:1px solid var(--line);border-radius:10px;background:var(--raise)}
+.progbox .pl{display:flex;justify-content:space-between;gap:10px;align-items:baseline;margin-bottom:8px;font-size:14px}
+.progbox .pl b{font-size:20px;font-variant-numeric:tabular-nums}
+.progbox .meta{font-size:12px;margin-top:6px}
+.nowreading{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:12px;margin:0 0 22px}
+.nrcard{display:grid;grid-template-columns:58px 1fr;gap:12px;align-items:center;background:var(--panel);border:1px solid var(--line);border-left:4px solid var(--c);border-radius:10px;padding:10px 12px}
+.nrcard .thumb{width:58px;height:87px;font-size:10px}
+.nrcard h3{font-family:var(--display);font-weight:400;font-size:17px;margin:0;line-height:1.2;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.nrcard .by{color:var(--muted);font-size:13px;margin:1px 0 8px}
+.nrcard .pr{display:flex;align-items:center;gap:8px;font-size:12px;font-variant-numeric:tabular-nums;color:var(--muted)}
+.nrcard .pr .prog{flex:1;height:6px}
+.nrcard .btn{margin-top:8px}
+.nr-h{font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:var(--muted);font-weight:600;margin:0 0 8px}
+.pmode{display:flex;gap:6px;margin:4px 0 12px}
+.spine .sprog{position:absolute;left:4px;right:4px;bottom:6px;height:4px;border-radius:2px;background:rgba(0,0,0,.45);overflow:hidden}
+.spine .sprog>i{display:block;height:100%;width:var(--p,0%);background:#fff}
 .tchips{display:flex;flex-wrap:wrap;gap:6px;margin-top:4px}
 .tchip{font-size:13px;padding:3px 9px;border-radius:999px;background:color-mix(in srgb,var(--c) 35%,var(--raise));border:1px solid color-mix(in srgb,var(--c) 60%,var(--line))}
 .syn{font-size:15px;line-height:1.6;color:var(--soft-text,#e9e0d2);max-width:65ch;white-space:pre-line}
@@ -643,7 +661,7 @@ function render(){
 }
 
 /* ---------- spines ---------- */
-const APP_VERSION="Nov 29 · no-romance option";
+const APP_VERSION="Dec 1 · reading progress";
 /* Phones keep an old copy of the page for a while. On open, fetch a fresh copy; if it is a newer version, reload once into it. */
 (async()=>{ try{
   const r=await fetch(location.pathname+location.search,{cache:"reload"}); if(!r.ok) return;
@@ -690,9 +708,56 @@ function titleFit(title){
   const n=Math.max(4,String(title||"").length);
   return `clamp(6px, calc((var(--h,230px) - 72px) / ${(n*0.56).toFixed(2)}), 14px)`;
 }
+/* Reading progress (Goodreads-style): saved on the book as progress (0-100), progressPage and progressAt */
+function progPct(b){ const p=Number(b&&b.progress); return isFinite(p)&&p>0?Math.max(0,Math.min(100,Math.round(p))):0; }
+function progBar(p){ return `<span class="prog" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${p}" aria-label="${p}% read"><i style="--p:${p}%"></i></span>`; }
+function progText(b){
+  const p=progPct(b), pg=Number(b.progressPage), tot=Number(b.pages);
+  if(!p&&!pg) return "Not started";
+  return pg&&tot?`Page ${pg.toLocaleString()} of ${tot.toLocaleString()}`:`${p}% done`;
+}
+function openProgress(id,back){
+  const b=getBook(id); if(!b) return;
+  const tot=Number(b.pages)||0, p=progPct(b);
+  let mode=tot&&b.progressPage?"page":"pct";
+  const ov=modal(`<h2>Update progress</h2><p class="sub" style="margin-top:-4px">${esc(b.title)}${b.author?" by "+esc(b.author):""}</p>
+    <div class="pmode" role="group" aria-label="Track by">
+      <button class="chip" type="button" data-m="pct">Percent</button>
+      <button class="chip" type="button" data-m="page" ${tot?"":"disabled title=\"Add a page count to track by page\""}>Page</button></div>
+    <label class="f" id="p-lab"><span id="p-lt"></span><input id="p-val" type="number" inputmode="numeric" min="0" data-autofocus></label>
+    <div style="margin:12px 0 4px" id="p-prev"></div>
+    <div class="foot"><span class="err" id="err"></span>
+      <button class="btn ghost left" type="button" id="p-cancel">Cancel</button>
+      <button class="btn" type="button" id="p-done">I finished it</button>
+      <button class="btn primary" type="button" id="p-save">Save</button></div>`);
+  const inp=ov.querySelector("#p-val");
+  const pctOf=()=>{ const v=Number(inp.value); if(!isFinite(v)||inp.value==="") return null; return mode==="page"?Math.round(Math.min(v,tot)/tot*100):Math.max(0,Math.min(100,Math.round(v))); };
+  const show=()=>{ const x=pctOf(); ov.querySelector("#p-prev").innerHTML=x===null?"":`<div class="pr" style="display:flex;gap:8px;align-items:center">${progBar(x)}<b>${x}%</b></div>`; ov.querySelector("#p-prev .prog")&&(ov.querySelector("#p-prev .prog").style.flex="1"); };
+  const setMode=m=>{ mode=m; ov.querySelectorAll("[data-m]").forEach(el=>el.setAttribute("aria-pressed",String(el.dataset.m===m)));
+    ov.querySelector("#p-lt").textContent=m==="page"?`Page you're on (of ${tot.toLocaleString()})`:"Percent read (0–100)";
+    inp.max=m==="page"?tot:100;
+    inp.value=m==="page"?(b.progressPage||(p?Math.round(p/100*tot):"")):(p||""); show(); };
+  ov.querySelectorAll("[data-m]").forEach(el=>el.addEventListener("click",()=>{ if(!el.disabled) setMode(el.dataset.m); }));
+  inp.addEventListener("input",show);
+  setMode(mode); inp.focus(); inp.select();
+  const reopen=()=>back?back():openDetail(id);
+  ov.querySelector("#p-cancel").addEventListener("click",()=>back?close():openDetail(id));
+  const today=new Date().toISOString().slice(0,10);
+  const finish=async()=>{ try{ await patchUser(id,{status:"read",progress:100,progressAt:today,finished:b.finished||today}); openEdit(getBook(id)); }catch(e){ ov.querySelector("#err").textContent="Couldn't save. Check your connection and try again."; } };
+  ov.querySelector("#p-done").addEventListener("click",finish);
+  const save=async()=>{
+    const x=pctOf(); if(x===null){ ov.querySelector("#err").textContent=mode==="page"?"Type the page you're on.":"Type a percent from 0 to 100."; return; }
+    if(x>=100) return finish();
+    const fields={progress:x,progressAt:today,progressPage:mode==="page"?Math.max(0,Math.min(tot,Math.round(Number(inp.value)))):null};
+    if(b.status!=="reading"){ fields.status="reading"; fields.started=b.started||today; }
+    try{ await patchUser(id,fields); render(); reopen(); }catch(e){ ov.querySelector("#err").textContent="Couldn't save. Check your connection and try again."; }
+  };
+  ov.querySelector("#p-save").addEventListener("click",save);
+  inp.addEventListener("keydown",e=>{ if(e.key==="Enter") save(); });
+}
 function spineHTML(b){
   const pages=Number(b.pages)||320;
-  const badge=b.status==="reading"?`<span class="badge" title="Currently reading"></span>`:"";
+  const badge=b.status==="reading"?`<span class="badge" title="Currently reading${progPct(b)?" · "+progPct(b)+"%":""}"></span>${progPct(b)?`<span class="sprog"><i style="--p:${progPct(b)}%"></i></span>`:""}`:"";
   const label=`${esc(b.title)}${b.author?" by "+esc(b.author):""}`;
   if(b.spineId){
     const ratio=Number(b.spineRatio)||0.14;
@@ -731,6 +796,12 @@ function renderMain(){
   const shown=list.slice(0,ui.limit);
     let out=`<div class="view-head"><div><h1>Main Shelf</h1><p class="sub">${tbr.length.toLocaleString()} books on your TBR${meta&&meta.syncedAt?` · synced from your sheet ${esc(fmtDate(meta.syncedAt.slice(0,10)))}`:""}</p></div>
     <div class="toolbar"><input class="search" id="q-main" type="search" placeholder="Search your TBR" value="${esc(ui.search)}" aria-label="Search your TBR">${genreSelect("g-main",ui.genre,tbr)}${sortSelect("s-main",ui.sort)}<button class="btn" type="button" data-import>Refresh from sheet</button><button class="btn" type="button" data-bulk="books">Add photos in bulk</button>${tbr.length?`<button class="btn primary" type="button" data-pick="">Pick my next read</button>`:""}</div></div>`;
+  { const now=books().filter(b=>b.status==="reading").sort((a,b)=>String(b.progressAt||b.started||"").localeCompare(String(a.progressAt||a.started||"")));
+    if(now.length) out+=`<p class="nr-h">Currently reading</p><div class="nowreading">${now.map(b=>{ const p=progPct(b);
+      return `<article class="nrcard" style="--c:${genreColor(b.genre)}"><button class="thumb" type="button" data-open="${esc(b.id)}" aria-label="Open ${esc(b.title)}">${b.coverId?`<img src="${blob(b.coverId)}" alt="">`:esc(b.title)}</button><div style="min-width:0">
+        <h3 title="${esc(b.title)}">${esc(b.title)}</h3><p class="by">${esc(b.author)}</p>
+        <div class="pr">${progBar(p)}<span>${p}%</span></div><p class="meta" style="font-size:12px;margin:4px 0 0">${esc(progText(b))}</p>
+        <button class="btn small" type="button" data-prog="${esc(b.id)}">Update progress</button></div></article>`; }).join("")}</div>`; }
   if(!tbr.length) return out+`<div class="empty"><h2>Your Main Shelf is empty</h2><p>Sync your TBR sheet to stand every book up here, or add one by hand.</p></div>`;
   if(ui.genre) out+=`<p class="sub genre-on"><span class="dot" style="background:${ui.genre.startsWith("c:")?(PALETTE.find(p=>p.name===ui.genre.slice(2))||{}).color||NEUTRAL:ui.genre==="none"?NEUTRAL:genreColor(ui.genre.slice(2))}"></span>Showing ${list.length.toLocaleString()} ${esc(genreFilterLabel(ui.genre))} book${list.length===1?"":"s"} <button class="btn" type="button" id="g-main-clear">Show all genres</button></p>`;
   if(!list.length) return out+`<div class="empty"><h2>No matches</h2><p>Nothing on your TBR matches ${ui.genre?"that genre"+(ui.search?" and search":""):"that search"}.</p></div>`;
@@ -979,7 +1050,7 @@ function renderBooks(){
   const chips=["all","tbr","reading","read","dnf"].map(k=>`<button class="chip" type="button" data-filter="${k}" aria-pressed="${ui.filter===k}">${k==="all"?"All":STATUS[k]} <span class="count">${(k==="all"?all.length:all.filter(b=>b.status===k).length).toLocaleString()}</span></button>`).join("");
   let out=`<div class="view-head"><h1>All books</h1></div><div class="toolbar"><input class="search" id="q-books" type="search" placeholder="Search title, author, genre, trope or series" value="${esc(ui.search)}" aria-label="Search books">${chips}</div>`;
   if(!list.length) return out+`<div class="empty"><h2>No books here</h2><p>${all.length?"Nothing matches that search.":"Sync your sheet or add a book with + Add book."}</p></div>`;
-  out+=`<div class="list">`+list.slice(0,ui.listLimit).map(b=>`<button class="lrow" type="button" data-open="${esc(b.id)}"><span class="dot" style="background:${genreColor(b.genre)}"></span><span style="min-width:0"><span class="ti">${esc(b.title)}</span><span class="au" style="display:block">${esc(b.genre||"")}</span></span><span class="au">${esc(b.author)}</span><span class="stars">${Number(b.rating)>0?starsSVG(Number(b.rating),13):""}</span><span class="pill ${esc(b.status)}">${STATUS[b.status]||"TBR"}</span></button>`).join("")+`</div>`;
+  out+=`<div class="list">`+list.slice(0,ui.listLimit).map(b=>`<button class="lrow" type="button" data-open="${esc(b.id)}"><span class="dot" style="background:${genreColor(b.genre)}"></span><span style="min-width:0"><span class="ti">${esc(b.title)}</span><span class="au" style="display:block">${esc(b.genre||"")}</span></span><span class="au">${esc(b.author)}</span><span class="stars">${Number(b.rating)>0?starsSVG(Number(b.rating),13):""}</span><span class="pill ${esc(b.status)}">${STATUS[b.status]||"TBR"}${b.status==="reading"&&progPct(b)?" · "+progPct(b)+"%":""}</span></button>`).join("")+`</div>`;
   if(list.length>ui.listLimit) out+=`<div class="more">Showing ${ui.listLimit} of ${list.length.toLocaleString()}<button class="btn" type="button" id="more-list">Show more</button></div>`;
   return out;
 }
@@ -987,6 +1058,7 @@ function renderBooks(){
 function wire(){
   const on=(sel,fn)=>main.querySelectorAll(sel).forEach(el=>el.addEventListener("click",()=>fn(el)));
   on("[data-open]",el=>openDetail(el.dataset.open));
+  on("[data-prog]",el=>openProgress(el.dataset.prog,()=>close()));
   on("[data-edit]",el=>openEdit(getBook(el.dataset.edit)));
   on("[data-editshelf]",el=>openShelf(shelves.find(s=>s.id===el.dataset.editshelf)));
   on("[data-seriesshelf]",el=>{ const n=el.dataset.seriesshelf; const b0=books().find(b=>norm(b.seriesName)===norm(n)); openShelf(null,{type:"series",value:n,name:n,color:genreColor(b0&&b0.genre)}); });
@@ -1062,6 +1134,7 @@ function openDetail(id){
     <div>
       <h2>${esc(b.title)}</h2><p class="by">${esc(b.author)}</p>
       <div class="row" style="align-items:center"><span class="pill ${esc(b.status)}">${STATUS[b.status]||"TBR"}</span>${Number(b.rating)>0?starsSVG(Number(b.rating),16):""}</div>
+      ${b.status==="reading"?`<div class="progbox"><div class="pl"><span>${b.progressPage&&b.pages?esc(progText(b)):"Progress"}</span><b>${progPct(b)}%</b></div>${progBar(progPct(b))}<p class="meta">${b.progressAt?"Updated "+esc(fmtDate(b.progressAt)):b.started?"Started "+esc(fmtDate(b.started)):""}</p></div>`:""}
       <dl class="facts">
         ${fact("Page count",b.pages?Number(b.pages).toLocaleString():"")}
         ${fact("Publication date",esc(b.published))}
@@ -1078,6 +1151,7 @@ function openDetail(id){
     <div class="foot"><span class="err" id="err"></span>
       <button class="btn ghost left" type="button" id="close">Close</button>
       ${b.status!=="reading"&&b.status!=="read"?`<button class="btn" type="button" id="reading">Start reading</button>`:""}
+      ${b.status==="reading"?`<button class="btn" type="button" id="progress">Update progress</button>`:""}
       ${b.status!=="read"?`<button class="btn" type="button" id="markread">Mark as read</button>`:`<button class="btn" type="button" id="post">Bookstagram post</button>`}
       <button class="btn primary" type="button" id="edit" data-autofocus>${b.status==="read"?"Edit, rate & review":"Edit & add photos"}</button></div>`);
   synopsisFor(b).then(t=>{ const el=ov.querySelector("#syn"); if(el) el.innerHTML=t?esc(t):'<span class="meta">No synopsis in your sheet for this one.</span>'; });
@@ -1088,7 +1162,8 @@ function openDetail(id){
   const p=ov.querySelector("#post"); if(p) p.addEventListener("click",()=>openPost(getBook(id)));
   const quick=async(fields,then)=>{ try{ await patchUser(id,fields); then&&then(); }catch(e){ ov.querySelector("#err").textContent="Couldn't save. Check your connection and try again."; } };
   const rd=ov.querySelector("#reading"); if(rd) rd.addEventListener("click",()=>quick({status:"reading",started:b.started||new Date().toISOString().slice(0,10)},()=>openDetail(id)));
-  const mr=ov.querySelector("#markread"); if(mr) mr.addEventListener("click",()=>quick({status:"read",finished:b.finished||new Date().toISOString().slice(0,10)},()=>openEdit(getBook(id))));
+  const pg=ov.querySelector("#progress"); if(pg) pg.addEventListener("click",()=>openProgress(id));
+  const mr=ov.querySelector("#markread"); if(mr) mr.addEventListener("click",()=>quick({status:"read",progress:100,finished:b.finished||new Date().toISOString().slice(0,10)},()=>openEdit(getBook(id))));
 }
 
 /* ---------- image prep ---------- */
@@ -2385,7 +2460,7 @@ function widgetSnapshot(){
   const all = books();
   const yr = String(new Date().getFullYear());
   const bookCard = b => ({ title: b.title, sub: b.author || "", cover: pic(b.coverId), color: genreColor(b.genre) });
-  const reading = all.filter(b => b.status === "reading").sort((a, b) => String(b.started || "").localeCompare(String(a.started || ""))).slice(0, 3).map(bookCard);
+  const reading = all.filter(b => b.status === "reading").sort((a, b) => String(b.progressAt || b.started || "").localeCompare(String(a.progressAt || a.started || ""))).slice(0, 3).map(b => ({ ...bookCard(b), progress: progPct(b) }));
   const tbr = all.filter(b => b.status === "tbr");
   const withCovers = tbr.filter(b => b.coverId);
   const picks = [...sample(withCovers, 25), ...sample(tbr.filter(b => !b.coverId), 40 - Math.min(25, withCovers.length))].map(bookCard);

@@ -125,7 +125,8 @@ function addSlot(parent, label, item, image, w, h) {
   const col = parent.addStack();
   col.layoutVertically();
   col.size = new Size(w, 0);
-  const l = col.addText(label.toUpperCase());
+  const pct = label === "Reading" && item ? Math.round(Number(item.progress) || 0) : 0;
+  const l = col.addText((pct > 0 ? `${label} · ${pct}%` : label).toUpperCase());
   l.font = Font.semiboldSystemFont(8);
   l.textColor = C.accent;
   l.lineLimit = 1;

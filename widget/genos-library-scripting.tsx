@@ -17,7 +17,7 @@ let ACCENT = T.accent
 let MUTED = T.muted
 let CARD = T.card
 
-type Item = { title: string; sub?: string; cover?: string; color?: string }
+type Item = { title: string; sub?: string; cover?: string; color?: string; progress?: number }
 type Snapshot = {
   reading?: Item[]
   watching?: Item[]
@@ -106,7 +106,26 @@ function slotsFor(data: Snapshot, count: number): { label: string; item: Item | 
   return slots.slice(0, count)
 }
 
+// A thin Goodreads-style progress bar laid over the bottom of a book you're reading.
+function ProgressBar({ pct, w }: { pct: number; w: number }) {
+  const bw = Math.max(10, w - 10), fill = Math.max(3, Math.round(bw * Math.min(100, pct) / 100))
+  const cap = { type: "capsule" } as any
+  return <ZStack alignment="leading" frame={{ width: bw, height: 4 }} padding={{ bottom: 5 }}>
+    <VStack frame={{ width: bw, height: 4 }} widgetBackground={{ style: "rgba(0,0,0,0.55)" as any, shape: cap }}><Spacer /></VStack>
+    <VStack frame={{ width: fill, height: 4 }} widgetBackground={{ style: "#ffffff" as any, shape: cap }}><Spacer /></VStack>
+  </ZStack>
+}
+
 function Cover({ slot, w, h }: { slot: Slot; w: number; h: number }) {
+  const pct = slot.item && slot.label === "Reading" ? Number(slot.item.progress) || 0 : 0
+  if (pct > 0) return <ZStack alignment="bottom" frame={{ width: w, height: h }}>
+    <CoverArt slot={slot} w={w} h={h} />
+    <ProgressBar pct={pct} w={w} />
+  </ZStack>
+  return <CoverArt slot={slot} w={w} h={h} />
+}
+
+function CoverArt({ slot, w, h }: { slot: Slot; w: number; h: number }) {
   const shape = { type: "rect", cornerRadius: 4 } as any
   if (slot.item && slot.path) {
     return <VStack frame={{ width: w, height: h }} widgetBackground={CARD}>
@@ -151,7 +170,7 @@ function Label({ text }: { text: string }) {
 
 function SlotView({ slot, w, h }: { slot: Slot; w: number; h: number }) {
   return <VStack spacing={3} alignment="leading">
-    <Label text={slot.label} />
+    <Label text={slot.label === "Reading" && slot.item && Number(slot.item.progress) > 0 ? `Reading · ${Math.round(Number(slot.item.progress))}%` : slot.label} />
     <Cover slot={slot} w={w} h={h} />
   </VStack>
 }
