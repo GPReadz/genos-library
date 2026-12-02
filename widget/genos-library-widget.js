@@ -236,7 +236,7 @@ async function build(family) {
   h.font = new Font("Georgia", 17);
   h.textColor = C.text;
   head.addSpacer();
-  const c = head.addText(`${data.tbrCount || 0} TBR · ${data.readThisYear || 0} read this year`);
+  const c = head.addText(data.goal ? `${data.readThisYear || 0} of ${data.goal} read · ${data.tbrCount || 0} TBR` : `${data.tbrCount || 0} TBR · ${data.readThisYear || 0} read this year`);
   c.font = Font.systemFont(10);
   c.textColor = C.muted;
   w.addSpacer(10);

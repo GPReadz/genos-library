@@ -26,6 +26,8 @@ type Snapshot = {
   listening?: Item[]
   tbrCount?: number
   readThisYear?: number
+  goal?: number
+  goalNote?: string
   theme?: Theme
 }
 type Slot = { label: string; item: Item | null; square: boolean; path: string | null }
@@ -244,7 +246,7 @@ async function main() {
         <Spacer />
         <Text font={10} foregroundStyle={(T.label ? T.labelText || T.text : MUTED) as any}
           padding={T.label ? { leading: 6, trailing: 6, top: 1, bottom: 1 } : 0 as any}
-          widgetBackground={T.label ? { style: T.label as any, shape: { type: "capsule" } as any } : undefined as any}>{`${data.tbrCount || 0} TBR · ${data.readThisYear || 0} read this year`}</Text>
+          widgetBackground={T.label ? { style: T.label as any, shape: { type: "capsule" } as any } : undefined as any}>{data.goal ? `${data.readThisYear || 0} of ${data.goal} read · ${data.tbrCount || 0} TBR` : `${data.tbrCount || 0} TBR · ${data.readThisYear || 0} read this year`}</Text>
       </HStack>
       <Row slots={a} w={w} h={coverH} gap={g} />
       {b.length ? <Row slots={b} w={w} h={coverH} gap={g} /> : <Spacer />}
