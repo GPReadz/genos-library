@@ -512,7 +512,7 @@ let db=null, assets=null, downloads=null, mcp=null;
 let catalog=new Map(), userDocs=new Map(), shelves=[], meta=null, seriesTab=new Map();
 let catalogLoaded=false, userLoaded=false;
 let ALL=[], allDirty=true;
-const ui={jOpen:new Set(),jYear:{book:"all",watch:"all",album:"all"},seriesSearch:"", seriesSort:"name", seriesLimit:30, hideEmpty:true, filter:"all", search:"", sort:"sheet", genre:(()=>{try{return localStorage.getItem("gl-main-genre")||""}catch(e){return ""}})(), limit:PAGE, caseSearch:"", caseSort:"author", caseLimit:PAGE, listLimit:200};
+const ui={jOpen:new Set(),jYear:{book:"all",watch:"all",album:"all"},seriesSearch:"", seriesSort:"name", seriesLimit:30, hideEmpty:true, filter:"all", search:"", sort:"sheet", genre:(()=>{try{return localStorage.getItem("gl-main-genre")||""}catch(e){return ""}})(), limit:PAGE, caseSearch:"", caseSort:"sheet", caseLimit:PAGE, listLimit:200};
 const synCache=new Map();
 const main=document.getElementById("main");
 const syncEl=document.getElementById("sync");
@@ -661,7 +661,7 @@ function render(){
 }
 
 /* ---------- spines ---------- */
-const APP_VERSION="Dec 2 · sheet order default";
+const APP_VERSION="Dec 2 · sheet order everywhere";
 /* Phones keep an old copy of the page for a while. On open, fetch a fresh copy; if it is a newer version, reload once into it. */
 (async()=>{ try{
   const r=await fetch(location.pathname+location.search,{cache:"reload"}); if(!r.ok) return;
@@ -817,7 +817,7 @@ function renderShelves(){
   const list=[...shelves].sort((a,b)=>(a.order??99)-(b.order??99)||String(a.name).localeCompare(b.name));
   let hidden=0, out="";
   for(const s of list){
-    const inShelf=all.filter(b=>matches(s,b)).sort(s.type==="series"?SORTS.series:SORTS.author);
+    const inShelf=all.filter(b=>matches(s,b)).sort(s.type==="series"?SORTS.series:SORTS.sheet);
     if(ui.hideEmpty && !inShelf.length){hidden++;continue;}
     const prev=inShelf.slice(0,40);
     out+=`<section class="shelf" style="--c:${esc(s.color||NEUTRAL)}">
@@ -834,7 +834,7 @@ function renderCase(){
   const id=location.hash.slice(6); const s=shelves.find(x=>x.id===id);
   if(!s) return `<div class="empty"><h2>That shelf isn't here</h2><p><a class="linkish" href="#shelves">Back to all shelves</a></p></div>`;
   const inShelf=books().filter(b=>matches(s,b));
-  const list=filterSearch(inShelf,ui.caseSearch).sort(s.type==="series"&&ui.caseSort==="author"?SORTS.series:SORTS[ui.caseSort]); const shown=list.slice(0,ui.caseLimit);
+  const list=filterSearch(inShelf,ui.caseSearch).sort(s.type==="series"&&ui.caseSort==="sheet"?SORTS.series:SORTS[ui.caseSort]); const shown=list.slice(0,ui.caseLimit);
   let out=`<div class="view-head"><div><p class="sub"><a class="linkish" href="#shelves">All shelves</a></p><h1>${esc(s.name)}</h1><p class="sub">${ruleText(s)} · ${inShelf.length.toLocaleString()} books</p></div>
     <div class="toolbar"><input class="search" id="q-case" type="search" placeholder="Search this shelf" value="${esc(ui.caseSearch)}" aria-label="Search this shelf">${sortSelect("s-case",ui.caseSort)}<button class="btn" type="button" data-editshelf="${esc(s.id)}">Edit shelf</button><button class="btn primary" type="button" data-pick="${esc(s.id)}">Pick from this shelf</button></div></div>`;
   if(!list.length) return out+`<div class="empty"><h2>No matches</h2></div>`;
@@ -1046,7 +1046,7 @@ function renderRead(){
 /* ---------- all books ---------- */
 function renderBooks(){
   const all=books();
-  const list=filterSearch(all.filter(b=>ui.filter==="all"||b.status===ui.filter),ui.search).sort(SORTS.author);
+  const list=filterSearch(all.filter(b=>ui.filter==="all"||b.status===ui.filter),ui.search).sort(SORTS.sheet);
   const chips=["all","tbr","reading","read","dnf"].map(k=>`<button class="chip" type="button" data-filter="${k}" aria-pressed="${ui.filter===k}">${k==="all"?"All":STATUS[k]} <span class="count">${(k==="all"?all.length:all.filter(b=>b.status===k).length).toLocaleString()}</span></button>`).join("");
   let out=`<div class="view-head"><h1>All books</h1></div><div class="toolbar"><input class="search" id="q-books" type="search" placeholder="Search title, author, genre, trope or series" value="${esc(ui.search)}" aria-label="Search books">${chips}</div>`;
   if(!list.length) return out+`<div class="empty"><h2>No books here</h2><p>${all.length?"Nothing matches that search.":"Sync your sheet or add a book with + Add book."}</p></div>`;
@@ -1685,8 +1685,8 @@ const nkey=s=>String(s||"").toLowerCase().replace(/[^a-z0-9]/g,"");
 
 let wcat=new Map(), wuser=new Map(), lcat=new Map(), luser=new Map(), wmeta=null, lmeta=null;
 let wLoaded=false, lLoaded=false, WALL=[], LALL=[], wDirty=true, lDirty=true;
-const wui={search:"",type:"all",genre:"",where:"",group:"none",sort:"title",limit:240};
-const lui={search:"",genre:"",sort:"artist",open:new Set()};
+const wui={search:"",type:"all",genre:"",where:"",group:"none",sort:"sheet",limit:240};
+const lui={search:"",genre:"",sort:"sheet",open:new Set()};
 
 function wexpand(id,c){ const rv=c.rv||{};
   return {id,fromSheet:true,row:c.row,title:c.t||"",type:c.ty||"",genre:c.g||"",year:c.y||"",runtime:c.rt||"",where:c.ww||"",sheetStatus:c.st||"",description:c.ds||"",
