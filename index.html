@@ -512,7 +512,7 @@ let db=null, assets=null, downloads=null, mcp=null;
 let catalog=new Map(), userDocs=new Map(), shelves=[], meta=null, seriesTab=new Map();
 let catalogLoaded=false, userLoaded=false;
 let ALL=[], allDirty=true;
-const ui={jOpen:new Set(),jYear:{book:"all",watch:"all",album:"all"},seriesSearch:"", seriesSort:"name", seriesLimit:30, hideEmpty:true, filter:"all", search:"", sort:"author", genre:(()=>{try{return localStorage.getItem("gl-main-genre")||""}catch(e){return ""}})(), limit:PAGE, caseSearch:"", caseSort:"author", caseLimit:PAGE, listLimit:200};
+const ui={jOpen:new Set(),jYear:{book:"all",watch:"all",album:"all"},seriesSearch:"", seriesSort:"name", seriesLimit:30, hideEmpty:true, filter:"all", search:"", sort:"sheet", genre:(()=>{try{return localStorage.getItem("gl-main-genre")||""}catch(e){return ""}})(), limit:PAGE, caseSearch:"", caseSort:"author", caseLimit:PAGE, listLimit:200};
 const synCache=new Map();
 const main=document.getElementById("main");
 const syncEl=document.getElementById("sync");
@@ -661,7 +661,7 @@ function render(){
 }
 
 /* ---------- spines ---------- */
-const APP_VERSION="Dec 1 · reading progress";
+const APP_VERSION="Dec 2 · sheet order default";
 /* Phones keep an old copy of the page for a while. On open, fetch a fresh copy; if it is a newer version, reload once into it. */
 (async()=>{ try{
   const r=await fetch(location.pathname+location.search,{cache:"reload"}); if(!r.ok) return;
