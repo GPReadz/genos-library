@@ -617,7 +617,8 @@ function starsSVG(v,size=18,on="#E8C77E",off="#4b3f33"){
    books/<id>        everything Geno adds in the app: status, rating, review, photos, edits, and books not in the sheet */
 function expand(id,c){
   return {id,fromSheet:true,row:c.row,chunk:c.k,title:c.t||"",author:c.a||"",pages:c.p||null,published:c.d||"",pov:c.v||"",
-    seriesName:c.n||"",seriesCount:c.s||"",genre:c.g||"",tropes:c.tr||[],ending:c.e||"",burn:c.b||"",status:c.r?"read":"tbr",sheetRead:!!c.r,coverId:c.cv||undefined};
+    seriesName:c.n||"",seriesCount:c.s||"",genre:c.g||"",tropes:c.tr||[],ending:c.e||"",burn:c.b||"",status:c.r?"read":"tbr",sheetRead:!!c.r,coverId:c.cv||undefined,
+    ...(c.rr?{readOrder:c.rr,mcs:c.mc||"",spice:c.sp||"",...(c.rt?{rating:c.rt}:{}),...(c.q?{quote:c.q}:{})}:{})};
 }
 function rebuild(){
   const out=new Map();
@@ -692,7 +693,7 @@ function render(){
 }
 
 /* ---------- spines ---------- */
-const APP_VERSION="Dec 2 · reviews in sheet order";
+const APP_VERSION="Dec 2 · Ratings tab";
 /* Phones keep an old copy of the page for a while. On open, fetch a fresh copy; if it is a newer version, reload once into it. */
 (async()=>{ try{
   const r=await fetch(location.pathname+location.search,{cache:"reload"}); if(!r.ok) return;
@@ -1239,7 +1240,7 @@ function openRainbowPick(kind,id){
 
 /* ---------- read ---------- */
 function renderRead(){
-  const read=books().filter(b=>b.status==="read").sort(SORTS.sheet);
+  const read=books().filter(b=>b.status==="read").sort((a,b)=>(a.readOrder??1e9)-(b.readOrder??1e9)||SORTS.sheet(a,b));
   queueCovers("book",read.slice(0,ui.listLimit));
   const yr=String(new Date().getFullYear());
   const thisYear=read.filter(b=>String(b.finished||"").startsWith(yr));
@@ -1261,7 +1262,7 @@ function renderRead(){
       <h3>${esc(b.title)}</h3><p class="by">${esc(b.author)}</p>
       ${Number(b.rating)>0?starsSVG(Number(b.rating)):`<span class="meta">Not rated yet</span>`}
       <p class="rev">${b.review?esc(b.review):"<span class='meta'>No review yet.</span>"}</p>
-      <p class="meta">${b.finished?"Finished "+esc(fmtDate(b.finished)):""}${b.genre?(b.finished?" · ":"")+esc(b.genre):""}</p>
+      <p class="meta">${[b.finished?"Finished "+esc(fmtDate(b.finished)):"",b.mcs?esc(b.mcs):"",b.spice?"Spice "+esc(b.spice)+"/5":"",esc(b.genre||"")].filter(Boolean).join(" · ")}</p>
       <div class="row" style="margin-top:10px"><button class="btn small primary" type="button" data-post="${esc(b.id)}">Bookstagram post</button><button class="btn small" type="button" data-edit="${esc(b.id)}">${b.review?"Edit review":"Rate &amp; review"}</button></div>
     </div></article>`;
   }).join("")+`</div>`;
@@ -1370,7 +1371,7 @@ function openDetail(id){
       <dl class="facts">
         ${fact("Page count",b.pages?Number(b.pages).toLocaleString():"")}
         ${fact("Publication date",esc(b.published))}
-        ${fact("POV",esc(b.pov))}
+        ${fact("POV",esc(b.pov))}${b.mcs?fact("Main characters",esc(b.mcs)):""}${b.spice?fact("Spice level",esc(b.spice)+" / 5"):""}
         ${fact("Genre",b.genre?`<span style="display:inline-flex;align-items:center;gap:6px"><span class="dot" style="background:${c}"></span>${esc(b.genre)}</span>`:"")}
         ${fact("Series",b.seriesName?`<button class="linkish" type="button" id="goseries">${esc(b.seriesName)}</button>`:(b.fromSheet?"Standalone":""))}
         ${fact("Books in series",esc(b.seriesCount))}
@@ -2404,7 +2405,7 @@ const DEFAULT_SHELVES = [
   ["mm-fantasy","MM Fantasy Romance","genre","MM Fantasy Romance","#6B2C91",11],["mm-holiday","MM Holiday Romance","genre","MM Holiday Romance","#0A8047",12]
 ];
 /* Tab ids in "Books, Movies & Music Tracker", so one published link is enough */
-const DEFAULT_GIDS = { tbr: "1489619976", series: "1648175341", tbw: "1844088188", showReviews: "2111002717", albums: "1273753509", musicReviews: "301" };
+const DEFAULT_GIDS = { tbr: "1489619976", ratings: "101", series: "1648175341", tbw: "1844088188", showReviews: "2111002717", albums: "1273753509", musicReviews: "301" };
 function linksFromPublished(url){
   const m = String(url || "").match(/\/spreadsheets\/d\/e\/([A-Za-z0-9_-]+)/);
   if(!m) return null;
@@ -2418,7 +2419,8 @@ const SHEET_TABS = [
   ["showReviews","Show Rating & Reviews","Your movie and show ratings"],
   ["albums","Albums to Listen To","Albums to listen to"],
   ["musicReviews","Music Rating & Reviews","Your album ratings"],
-  ["series","Series","Reading order for each series (optional)"]
+  ["series","Series","Reading order for each series (optional)"],
+  ["ratings","Ratings","Books you've read, in reading order, with rating, spice and quote"]
 ];
 
 function uniqueId(seen,base){ const n=(seen.get(base)||0)+1; seen.set(base,n); return n>1?base+"-"+n:base; }
@@ -2530,7 +2532,9 @@ function colsFrom(header, spec){
   return (r, k) => idx[k] >= 0 ? (r[idx[k]] ?? "") : "";
 }
 async function fetchTab(key){
-  const url = (SETTINGS.sheets || {})[key] || (key === "series" && (linksFromPublished(SETTINGS.published) || {}).series);
+  const tbrUrl = (SETTINGS.sheets || {}).tbr || "";
+  const url = (SETTINGS.sheets || {})[key] || ((key === "series" || key === "ratings") && ((linksFromPublished(SETTINGS.published) || {})[key]
+    || (/[?&]gid=\d+/.test(tbrUrl) && /\/spreadsheets\/d\/e\//.test(tbrUrl) ? tbrUrl.replace(/([?&]gid=)\d+/, "$1" + DEFAULT_GIDS[key]) : "")));
   if(!url) return null;
   const res = await fetch(url, { cache: "no-store" });
   if(!res.ok) throw new Error("http " + res.status);
@@ -2563,7 +2567,27 @@ function seriesRow(b){
   return rows.find(r => titleAt(r, b) >= 0) || rows.find(r => norm(r.author).includes(norm(lastName(b.author)))) || rows[0];
 }
 function seriesPos(b){ const r = seriesRow(b); return r ? titleAt(r, b) : -1; }
-function buildBooks(tab){
+/* The Ratings tab: books already read, top to bottom in the order they were read. Each row marks the
+   matching TBR book read (with rating, spice and quote), or adds the book if it isn't on the TBR list. */
+function addRatings(cat, tab){
+  const R = colsFrom(tab.header, {title:/^title/,author:/^author/,pages:/page/,mcs:/^mcs?$|main char/,genre:/^genre/,series:/^series/,sname:/name of series/,rating:/^rating/,spice:/spice/,quote:/quote/});
+  const byTitle = new Map();
+  for(const [id, c] of cat){ const k = nkey(c.t); if(!byTitle.has(k)) byTitle.set(k, []); byTitle.get(k).push(id); }
+  const seen = new Map(); let order = 0;
+  for(const { r } of tab.rows){
+    const t = clean(R(r, "title")); if(!t) continue;
+    const a = clean(R(r, "author")), ln = nkey(lastName(a));
+    const ids = (byTitle.get(nkey(t)) || []).filter(id => !cat.get(id).rr);
+    const id = ids.find(id => ln && nkey(cat.get(id).a).includes(ln)) || (ids.length === 1 ? ids[0] : null);
+    const mcs = clean(R(r, "mcs")), rt = parseFloat(R(r, "rating")), sp = clean(R(r, "spice")), q = String(R(r, "quote")).trim();
+    const extra = { r: true, rr: ++order, rt: rt > 0 ? rt : 0, sp: /^\d/.test(sp) ? sp : "", q, mc: /^none$/i.test(mcs) ? "" : mcs };
+    if(id){ Object.assign(cat.get(id), extra); continue; }
+    const inSeries = /^y/i.test(String(R(r, "series")));
+    const nid = uniqueId(seen, slug(t) + "--" + slug(a).slice(0, 40));
+    cat.set(cat.has(nid) ? nid + "-r" : nid, { t, a, p: parseInt(String(R(r, "pages")).replace(/[^\d]/g, ""), 10) || null, g: clean(R(r, "genre")), n: inSeries ? clean(R(r, "sname")) : "", s: "", tr: [], row: 200000 + order, ...extra });
+  }
+}
+function buildBooks(tab, ratings){
   const col = colsFrom(tab.header, {read:/^read/,title:/^title/,author:/^author/,cover:/cover url|^cover$/,pages:/page/,pub:/publication/,pov:/^pov/,series:/^series$/,count:/how many/,sname:/name of series/,genre:/^genre/,tropes:/trope/,ending:/hea|hfn/,burn:/burn/,syn:/synopsis/});
   const seen = new Map(), cat = new Map(); synMap.clear();
   for(const { r, row } of tab.rows){
@@ -2577,6 +2601,7 @@ function buildBooks(tab){
     cat.set(id, { t: title, a: author, p: pages, d: clean(col(r, "pub")), v: clean(col(r, "pov")), s: inSeries ? clean(col(r, "count")) : "", n: inSeries ? clean(col(r, "sname")) : "", g: clean(col(r, "genre")), tr: splitList(col(r, "tropes")), e: clean(col(r, "ending")), b: clean(col(r, "burn")), r: isTrue(col(r, "read")), cv: /^https?:\/\//i.test(cv) ? cv : "", row });
     const syn = String(col(r, "syn")).trim(); if(syn) synMap.set(id, syn);
   }
+  if(ratings) addRatings(cat, ratings);
   return cat;
 }
 function buildWatch(tbw, rev){
@@ -2627,7 +2652,7 @@ async function loadSheets(){
   const got = {};
   results.forEach((res, i) => { if(res.status === "fulfilled") got[keys[i]] = res.value; else if(keys[i] !== "series") sheetErrors.push(SHEET_TABS[i][1]); });
   if(got.series) seriesTab = buildSeriesTab(got.series);
-  if(got.tbr) catalog = buildBooks(got.tbr); else if(!(SETTINGS.sheets || {}).tbr) catalog = new Map();
+  if(got.tbr) catalog = buildBooks(got.tbr, got.ratings); else if(!(SETTINGS.sheets || {}).tbr) catalog = new Map();
   if(got.tbw || got.showReviews) wcat = buildWatch(got.tbw, got.showReviews);
   if(got.albums || got.musicReviews) lcat = buildAlbums(got.albums, got.musicReviews);
   const stamp = { syncedAt: new Date().toISOString() };
