@@ -692,7 +692,7 @@ function render(){
 }
 
 /* ---------- spines ---------- */
-const APP_VERSION="Dec 2 · stats, goals, series, coming soon";
+const APP_VERSION="Dec 2 · reviews in sheet order";
 /* Phones keep an old copy of the page for a while. On open, fetch a fresh copy; if it is a newer version, reload once into it. */
 (async()=>{ try{
   const r=await fetch(location.pathname+location.search,{cache:"reload"}); if(!r.ok) return;
@@ -1239,7 +1239,7 @@ function openRainbowPick(kind,id){
 
 /* ---------- read ---------- */
 function renderRead(){
-  const read=books().filter(b=>b.status==="read").sort((a,b)=>String(b.finished||"").localeCompare(String(a.finished||""))||SORTS.author(a,b));
+  const read=books().filter(b=>b.status==="read").sort(SORTS.sheet);
   queueCovers("book",read.slice(0,ui.listLimit));
   const yr=String(new Date().getFullYear());
   const thisYear=read.filter(b=>String(b.finished||"").startsWith(yr));
