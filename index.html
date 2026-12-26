@@ -579,6 +579,7 @@ const slug=s=>String(s||"").toLowerCase().normalize("NFKD").replace(/[^\w\s-]/g,
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 // Sub-genres that count as a main palette genre (color, shelves and key)
 const GENRE_ALIASES = {
+  "MM Erotica": ["erotica"],
   "MM Sports Romance": ["mm hockey romance","mm football romance","mm baseball romance","mm soccer romance","mm basketball romance","mm racing romance"],
   "MM Workplace Romance": ["mm work romance","mm construction romance","mm teacher romance","mm doctor romance","mm firefighter romance","mm police romance","mm mechanic romance","mm musician romance","mm military romance","mm royalty romance","mm political romance"],
   "MM Dark Romance": ["mm crime romance","mm mafia romance","mm mystery romance","mm thriller romance"],
@@ -714,7 +715,7 @@ function render(){
 }
 
 /* ---------- spines ---------- */
-const APP_VERSION="Dec 25 · around the world map";
+const APP_VERSION="Dec 26 · erotica subgenres";
 /* Phones keep an old copy of the page for a while. On open, fetch a fresh copy; if it is a newer version, reload once into it. */
 (async()=>{ try{
   const r=await fetch(location.pathname+location.search,{cache:"reload"}); if(!r.ok) return;
