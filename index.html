@@ -139,6 +139,9 @@ select.sel{background:var(--panel);border:1px solid var(--line);border-radius:8p
 .split>i{display:block;height:100%}
 .slegend{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:13px;color:var(--muted)}
 .slegend span{display:inline-flex;align-items:center;gap:6px}
+.worldmap svg{width:100%;height:auto;display:block}
+.worldmap path:hover{stroke:var(--text);stroke-width:1}
+.worldlist .hbar{grid-template-columns:minmax(0,1.2fr) minmax(60px,2fr) 34px}
 .months{display:grid;grid-template-columns:repeat(12,1fr);gap:6px;align-items:end;height:140px}
 .months div{display:flex;flex-direction:column;align-items:center;justify-content:flex-end;height:100%;font-size:11px;color:var(--muted);gap:4px}
 .months i{display:block;width:100%;max-width:26px;background:var(--accent);border-radius:4px 4px 0 0;min-height:2px}
@@ -546,7 +549,8 @@ const PALETTE = [
   {name:"MM Workplace Romance", color:"#00796B"},
   {name:"MM Dark Romance", color:"#5E0A1A"},
   {name:"MM Fantasy Romance", color:"#6B2C91"},
-  {name:"MM Holiday Romance", color:"#0A8047"}
+  {name:"MM Holiday Romance", color:"#0A8047"},
+  {name:"MM Erotica", color:"#C2185B"}
 ];
 const SHEET_ID = "1EMXaMuS2MEJMCFAkzwDazlnf9TjfQ0eJ_bkW1hjDtpc";
 const SHEET_TAB = "TBR List";
@@ -634,7 +638,7 @@ function starsSVG(v,size=18,on="#E8C77E",off="#4b3f33"){
    books/<id>        everything Geno adds in the app: status, rating, review, photos, edits, and books not in the sheet */
 function expand(id,c){
   return {id,fromSheet:true,row:c.row,chunk:c.k,title:c.t||"",author:c.a||"",pages:c.p||null,published:c.d||"",pov:c.v||"",
-    seriesName:c.n||"",seriesCount:c.s||"",genre:c.g||"",tropes:c.tr||[],ending:c.e||"",burn:c.b||"",status:c.r?"read":"tbr",sheetRead:!!c.r,coverId:c.cv||undefined,
+    seriesName:c.n||"",seriesCount:c.s||"",genre:c.g||"",tropes:c.tr||[],ending:c.e||"",burn:c.b||"",status:c.r?"read":"tbr",sheetRead:!!c.r,coverId:c.cv||undefined,setting:c.st||"",
     ...(c.rr?{readOrder:c.rr,mcs:c.mc||"",spice:c.sp||"",...(c.rt?{rating:c.rt}:{}),...(c.q?{quote:c.q}:{})}:{})};
 }
 function rebuild(){
@@ -710,7 +714,7 @@ function render(){
 }
 
 /* ---------- spines ---------- */
-const APP_VERSION="Dec 3 · face-out covers";
+const APP_VERSION="Dec 25 · around the world map";
 /* Phones keep an old copy of the page for a while. On open, fetch a fresh copy; if it is a newer version, reload once into it. */
 (async()=>{ try{
   const r=await fetch(location.pathname+location.search,{cache:"reload"}); if(!r.ok) return;
@@ -962,6 +966,80 @@ function renderCase(){
   return out;
 }
 
+/* ---------- authors tab + around the world ---------- */
+let authorInfo = new Map();
+function buildAuthors(tab){
+  const A = colsFrom(tab.header, {name:/^author/,gender:/^gender/,country:/country|nationality/});
+  authorInfo = new Map();
+  for(const { r } of tab.rows){ const n = clean(A(r, "name")); if(!n) continue; authorInfo.set(nkey(n), { name:n, gender:clean(A(r, "gender")), country:clean(A(r, "country")) }); }
+}
+function splitAuthors(a){ return String(a||"").split(/\s*&\s*|\s+and\s+|\s*,\s*(?!(?:Jr|Sr|PhD)\b)/).map(x=>x.trim()).filter(x=>x&&!/^(phd|jr\.?|sr\.?)$/i.test(x)); }
+function authorsOf(b){ return splitAuthors(b.author).map(n=>authorInfo.get(nkey(n))||{name:n,gender:"",country:""}); }
+function authorFact(b){
+  const list = authorsOf(b).filter(a=>a.country||a.gender); if(!list.length) return "";
+  return fact(list.length>1?"Authors":"Author", list.map(a=>esc(a.name)+(a.country||a.gender?` <span class="meta">(${esc([a.gender,a.country].filter(Boolean).join(", "))})</span>`:"")).join("<br>"));
+}
+const US_STATE_RE = /^(alabama|alaska|arizona|arkansas|california|colorado|connecticut|delaware|florida|georgia|hawaii|idaho|illinois|indiana|iowa|kansas|kentucky|louisiana|maine|maryland|massachusetts|michigan|minnesota|mississippi|missouri|montana|nebraska|nevada|new hampshire|new jersey|new mexico|new york|north carolina|north dakota|ohio|oklahoma|oregon|pennsylvania|rhode island|south carolina|south dakota|tennessee|texas|utah|vermont|virginia|washington|west virginia|wisconsin|wyoming|d\.?c\.?)$/i;
+const CA_PROV_RE = /^(ontario|quebec|british columbia|alberta|manitoba|saskatchewan|nova scotia|new brunswick|newfoundland|prince edward island|yukon)$/i;
+const COUNTRY_ALIAS = {"usa":"United States of America","us":"United States of America","u.s.":"United States of America","u.s.a.":"United States of America","united states":"United States of America","america":"United States of America","the united states":"United States of America",
+  "uk":"United Kingdom","u.k.":"United Kingdom","england":"United Kingdom","scotland":"United Kingdom","wales":"United Kingdom","northern ireland":"United Kingdom","britain":"United Kingdom","great britain":"United Kingdom","the united kingdom":"United Kingdom",
+  "korea":"South Korea","republic of korea":"South Korea","czech republic":"Czechia","holland":"Netherlands","the netherlands":"Netherlands","russian federation":"Russia","uae":"United Arab Emirates","dubai":"United Arab Emirates"};
+/* The country part of a setting or author country ("Toronto, Ontario, Canada" → "Canada"). */
+function countryName(s){
+  const parts = String(s||"").split(",").map(x=>x.trim()).filter(Boolean); if(!parts.length) return "";
+  let c = parts[parts.length-1].replace(/^in\s+/i,"");
+  const k = c.toLowerCase();
+  if(COUNTRY_ALIAS[k]) return COUNTRY_ALIAS[k];
+  if(US_STATE_RE.test(c)) return "United States of America";
+  if(CA_PROV_RE.test(c)) return "Canada";
+  if(/fictional|fantasy|world|space|planet|unknown|various|n\/a/i.test(c)) return "";
+  return c.replace(/\b\w/g, ch=>ch.toUpperCase());
+}
+const COUNTRY_SHORT = {"United States of America":"USA","United Kingdom":"UK"};
+function worldCounts(mode, scope){
+  const list = books().filter(b=>scope==="all"?true:b.status==="read");
+  const m = new Map(); let n = 0, none = 0;
+  for(const b of list){
+    const cs = mode==="authors" ? [...new Set(authorsOf(b).map(a=>countryName(a.country)).filter(Boolean))] : [countryName(b.setting)].filter(Boolean);
+    if(!cs.length){ none++; continue; } n++;
+    cs.forEach(c=>m.set(c,(m.get(c)||0)+1));
+  }
+  return { counts:[...m.entries()].map(([name,n])=>({name,n})).sort((a,b)=>b.n-a.n||a.name.localeCompare(b.name)), withPlace:n, without:none, total:list.length };
+}
+function worldCardHTML(){
+  const mode = ui.worldMode||"setting", scope = ui.worldScope||"read";
+  const w = worldCounts(mode, scope);
+  const what = mode==="authors"?"author countries":"book settings";
+  return `<div class="scard" style="grid-column:1/-1"><div style="display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;margin-bottom:10px">
+      <h3 style="margin:0">Around the world · ${w.counts.length} ${w.counts.length===1?"country":"countries"}</h3>
+      <div class="toolbar" style="margin:0">
+        <select class="sel" id="w-mode" aria-label="Map shows"><option value="setting" ${mode==="setting"?"selected":""}>Where books are set</option><option value="authors" ${mode==="authors"?"selected":""}>Where authors are from</option></select>
+        <select class="sel" id="w-scope" aria-label="Which books"><option value="read" ${scope==="read"?"selected":""}>Books I've read</option><option value="all" ${scope==="all"?"selected":""}>My whole list</option></select>
+      </div></div>
+    <div id="world-map" class="worldmap" aria-label="World map of ${esc(what)}"><p class="meta">Loading map…</p></div>
+    <p class="meta" style="margin:8px 0 12px">${w.withPlace.toLocaleString()} of ${w.total.toLocaleString()} books have ${mode==="authors"?"an author country on your Authors tab":"a Setting filled in"}.${w.without?` Fill in more on your sheet to grow the map.`:""}</p>
+    <div class="worldlist">${barsHTML(w.counts.map(c=>({name:COUNTRY_SHORT[c.name]||c.name,n:c.n})),12)}</div></div>`;
+}
+let worldTopo = null;
+function loadScript(src){ return new Promise((res,rej)=>{ if(document.querySelector(`script[src="${src}"]`)) return res(); const sc=document.createElement("script"); sc.src=src; sc.onload=res; sc.onerror=rej; document.head.appendChild(sc); }); }
+async function drawWorldMap(){
+  const el = document.getElementById("world-map"); if(!el) return;
+  try{
+    if(!window.d3) await loadScript("https://cdn.jsdelivr.net/npm/d3@7/dist/d3.min.js");
+    if(!window.topojson) await loadScript("https://cdn.jsdelivr.net/npm/topojson-client@3/dist/topojson-client.min.js");
+    if(!worldTopo) worldTopo = await (await fetch("https://cdn.jsdelivr.net/npm/world-atlas@2/countries-110m.json")).json();
+  }catch(e){ el.innerHTML = `<p class="meta">Couldn't load the map right now. The country list below still works.</p>`; return; }
+  if(!document.body.contains(el)) return;
+  const w = worldCounts(ui.worldMode||"setting", ui.worldScope||"read");
+  const by = new Map(w.counts.map(c=>[c.name,c.n])); const max = Math.max(1,...w.counts.map(c=>c.n));
+  const feats = topojson.feature(worldTopo, worldTopo.objects.countries).features.filter(f=>f.properties.name!=="Antarctica");
+  const W = 960, H = 470, proj = d3.geoNaturalEarth1().fitSize([W,H],{type:"FeatureCollection",features:feats}), path = d3.geoPath(proj);
+  const accent = getComputedStyle(document.documentElement).getPropertyValue("--accent").trim()||"#b5835a";
+  const nameOf = f => ({"United States of America":"United States of America","Dem. Rep. Congo":"DR Congo"})[f.properties.name]||f.properties.name;
+  el.innerHTML = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="World map"><g>${feats.map(f=>{ const n=by.get(nameOf(f))||0; const op=n?0.25+0.75*Math.sqrt(n/max):0;
+    return `<path d="${path(f)}" fill="${n?accent:"var(--line)"}" fill-opacity="${n?op.toFixed(2):1}" stroke="var(--panel)" stroke-width="0.5"><title>${esc(f.properties.name)}${n?": "+n+(n===1?" book":" books"):""}</title></path>`; }).join("")}</g></svg>`;
+}
+
 /* ---------- stats / year in review ---------- */
 function tally(list,fn){ const m=new Map(); for(const b of list){ for(const k of [].concat(fn(b)||[])){ const v=String(k||"").trim(); if(!v||/^(n\/a|none|unknown|no tropes|no romance)$/i.test(v)) continue; const key=norm(v); const e=m.get(key); if(e) e.n++; else m.set(key,{name:v,n:1}); } } return [...m.values()].sort((a,b)=>b.n-a.n||a.name.localeCompare(b.name)); }
 function statsFor(yr){
@@ -1002,7 +1080,8 @@ function renderStats(){
   let out=`<div class="view-head"><div><h1>${yr==="all"?"All-time stats":`${esc(yr)} in books`}</h1><p class="sub">Built from the books you've marked read${yr==="all"?"":` with a finish date in ${esc(yr)}`}.${yr!=="all"&&noDate?` ${noDate.toLocaleString()} read book${noDate===1?" has":"s have"} no finish date, so ${noDate===1?"it only counts":"they only count"} in All time.`:""}</p></div>
     <div class="toolbar"><select class="sel" id="st-year" aria-label="Year">${years.map(y=>`<option value="${y}" ${y===yr?"selected":""}>${y}</option>`).join("")}<option value="all" ${yr==="all"?"selected":""}>All time</option></select>${st.list.length?`<button class="btn primary" type="button" id="st-post">Make a post</button>`:""}</div></div>`;
   if(yr!=="all"&&(yr===cy||goalFor(yr))) out+=`<div class="scards" style="grid-template-columns:1fr">${goalCardHTML(yr)}</div>`;
-  if(!st.list.length) return out+`<div class="empty"><h2>No finished books ${yr==="all"?"yet":"in "+esc(yr)+" yet"}</h2><p>Mark a book read and give it a finish date, and your stats fill in here.</p></div>`;
+  const worldHTML=`<div class="scards" style="grid-template-columns:1fr">${worldCardHTML()}</div>`;
+  if(!st.list.length) return out+worldHTML+`<div class="empty"><h2>No finished books ${yr==="all"?"yet":"in "+esc(yr)+" yet"}</h2><p>Mark a book read and give it a finish date, and your stats fill in here.</p></div>`;
   out+=`<div class="stats">
     <div class="stat"><b>${st.list.length.toLocaleString()}</b><span>books read</span></div>
     <div class="stat"><b>${st.pages.toLocaleString()}</b><span>pages read</span></div>
@@ -1017,7 +1096,7 @@ function renderStats(){
     <div class="scard"><h3>Most-read authors</h3>${barsHTML(st.authors.filter(a=>a.n>1).length?st.authors.filter(a=>a.n>1):st.authors,6)}</div>
     <div class="scard"><h3>Longest &amp; shortest</h3><p style="margin:0 0 8px"><span class="meta">Longest:</span> ${miniBook(st.longest)}</p><p style="margin:0"><span class="meta">Shortest:</span> ${miniBook(st.shortest!==st.longest?st.shortest:null)}</p></div>`;
   if(st.fives.length) out+=`<div class="scard" style="grid-column:1/-1"><h3>Five-star reads · ${st.fives.length}</h3><div class="covrow">${st.fives.slice(0,24).map(b=>`<button class="thumb" style="--c:${genreColor(b.genre)};background:color-mix(in srgb,var(--c) 75%,#0d0907)" type="button" data-open="${esc(b.id)}" aria-label="${esc(b.title)}" title="${esc(b.title)}">${b.coverId?`<img src="${blob(b.coverId)}" alt="">`:esc(b.title)}</button>`).join("")}</div></div>`;
-  return out+`</div>`;
+  return out+`</div>`+worldHTML;
 }
 async function drawStatsPost(c,yr){
   const st=statsFor(yr), W=1080,H=1350; c.width=W; c.height=H; const x=c.getContext("2d");
@@ -1347,6 +1426,9 @@ function wire(){
   if(g("f-series")) g("f-series").addEventListener("change",e=>{ui.seriesShow=e.target.value;ui.seriesLimit=30;render();});
   if(g("next-all")) g("next-all").addEventListener("click",()=>{ui.nextAll=!ui.nextAll;render();});
   if(g("st-year")) g("st-year").addEventListener("change",e=>{ui.statsYear=e.target.value;render();});
+  if(g("w-mode")) g("w-mode").addEventListener("change",e=>{ui.worldMode=e.target.value;render();});
+  if(g("w-scope")) g("w-scope").addEventListener("change",e=>{ui.worldScope=e.target.value;render();});
+  if(g("world-map")) drawWorldMap();
   if(g("st-post")) g("st-post").addEventListener("click",()=>openStatsPost(ui.statsYear||String(new Date().getFullYear())));
   if(g("s-series")) g("s-series").addEventListener("change",e=>{ui.seriesSort=e.target.value;ui.seriesLimit=30;render();});
   if(g("more-list")) g("more-list").addEventListener("click",()=>{ui.listLimit+=200;render();});
@@ -1395,7 +1477,7 @@ function openDetail(id){
       <dl class="facts">
         ${fact("Page count",b.pages?Number(b.pages).toLocaleString():"")}
         ${fact("Publication date",esc(b.published))}
-        ${fact("POV",esc(b.pov))}${b.mcs?fact("Main characters",esc(b.mcs)):""}${b.spice?fact("Spice level",esc(b.spice)+" / 5"):""}
+        ${fact("POV",esc(b.pov))}${b.setting?fact("Setting",esc(b.setting)):""}${authorFact(b)}${b.mcs?fact("Main characters",esc(b.mcs)):""}${b.spice?fact("Spice level",esc(b.spice)+" / 5"):""}
         ${fact("Genre",b.genre?`<span style="display:inline-flex;align-items:center;gap:6px"><span class="dot" style="background:${c}"></span>${esc(b.genre)}</span>`:"")}
         ${fact("Series",b.seriesName?`<button class="linkish" type="button" id="goseries">${esc(b.seriesName)}</button>`:(b.fromSheet?"Standalone":""))}
         ${fact("Books in series",esc(b.seriesCount))}
@@ -2430,7 +2512,7 @@ const DEFAULT_SHELVES = [
   ["mm-fantasy","MM Fantasy Romance","genre","MM Fantasy Romance","#6B2C91",11],["mm-holiday","MM Holiday Romance","genre","MM Holiday Romance","#0A8047",12]
 ];
 /* Tab ids in "Books, Movies & Music Tracker", so one published link is enough */
-const DEFAULT_GIDS = { tbr: "1489619976", ratings: "101", series: "1648175341", tbw: "1844088188", showReviews: "2111002717", albums: "1273753509", musicReviews: "301" };
+const DEFAULT_GIDS = { tbr: "1489619976", ratings: "101", authors: "104", series: "1648175341", tbw: "1844088188", showReviews: "2111002717", albums: "1273753509", musicReviews: "301" };
 function linksFromPublished(url){
   const m = String(url || "").match(/\/spreadsheets\/d\/e\/([A-Za-z0-9_-]+)/);
   if(!m) return null;
@@ -2445,7 +2527,8 @@ const SHEET_TABS = [
   ["albums","Albums to Listen To","Albums to listen to"],
   ["musicReviews","Music Rating & Reviews","Your album ratings"],
   ["series","Series","Reading order for each series (optional)"],
-  ["ratings","Ratings","Books you've read, in reading order, with rating, spice and quote"]
+  ["ratings","Ratings","Books you've read, in reading order, with rating, spice and quote"],
+  ["authors","Authors","Author gender and country, for the world map (optional)"]
 ];
 
 function uniqueId(seen,base){ const n=(seen.get(base)||0)+1; seen.set(base,n); return n>1?base+"-"+n:base; }
@@ -2558,7 +2641,7 @@ function colsFrom(header, spec){
 }
 async function fetchTab(key){
   const tbrUrl = (SETTINGS.sheets || {}).tbr || "";
-  const url = (SETTINGS.sheets || {})[key] || ((key === "series" || key === "ratings") && ((linksFromPublished(SETTINGS.published) || {})[key]
+  const url = (SETTINGS.sheets || {})[key] || ((key === "series" || key === "ratings" || key === "authors") && ((linksFromPublished(SETTINGS.published) || {})[key]
     || (/[?&]gid=\d+/.test(tbrUrl) && /\/spreadsheets\/d\/e\//.test(tbrUrl) ? tbrUrl.replace(/([?&]gid=)\d+/, "$1" + DEFAULT_GIDS[key]) : "")));
   if(!url) return null;
   const res = await fetch(url, { cache: "no-store" });
@@ -2595,7 +2678,7 @@ function seriesPos(b){ const r = seriesRow(b); return r ? titleAt(r, b) : -1; }
 /* The Ratings tab: books already read, top to bottom in the order they were read. Each row marks the
    matching TBR book read (with rating, spice and quote), or adds the book if it isn't on the TBR list. */
 function addRatings(cat, tab){
-  const R = colsFrom(tab.header, {title:/^title/,author:/^author/,pages:/page/,mcs:/^mcs?$|main char/,genre:/^genre/,series:/^series/,sname:/name of series/,rating:/^rating/,spice:/spice/,quote:/quote/});
+  const R = colsFrom(tab.header, {title:/^title/,author:/^author/,pages:/page/,mcs:/^mcs?$|main char/,genre:/^genre/,series:/^series/,sname:/name of series/,rating:/^rating/,spice:/spice/,quote:/quote/,setting:/^setting/});
   const byTitle = new Map();
   for(const [id, c] of cat){ const k = nkey(c.t); if(!byTitle.has(k)) byTitle.set(k, []); byTitle.get(k).push(id); }
   const seen = new Map(); let order = 0;
@@ -2606,14 +2689,15 @@ function addRatings(cat, tab){
     const id = ids.find(id => ln && nkey(cat.get(id).a).includes(ln)) || (ids.length === 1 ? ids[0] : null);
     const mcs = clean(R(r, "mcs")), rt = parseFloat(R(r, "rating")), sp = clean(R(r, "spice")), q = String(R(r, "quote")).trim();
     const extra = { r: true, rr: ++order, rt: rt > 0 ? rt : 0, sp: /^\d/.test(sp) ? sp : "", q, mc: /^none$/i.test(mcs) ? "" : mcs };
-    if(id){ Object.assign(cat.get(id), extra); continue; }
+    const stg = clean(R(r, "setting")); if(stg) extra.st = stg;
+    if(id){ const c = cat.get(id); const keep = c.st; Object.assign(c, extra); if(keep && !stg) c.st = keep; continue; }
     const inSeries = /^y/i.test(String(R(r, "series")));
     const nid = uniqueId(seen, slug(t) + "--" + slug(a).slice(0, 40));
     cat.set(cat.has(nid) ? nid + "-r" : nid, { t, a, p: parseInt(String(R(r, "pages")).replace(/[^\d]/g, ""), 10) || null, g: clean(R(r, "genre")), n: inSeries ? clean(R(r, "sname")) : "", s: "", tr: [], row: 200000 + order, ...extra });
   }
 }
 function buildBooks(tab, ratings){
-  const col = colsFrom(tab.header, {read:/^read/,title:/^title/,author:/^author/,cover:/cover url|^cover$/,pages:/page/,pub:/publication/,pov:/^pov/,series:/^series$/,count:/how many/,sname:/name of series/,genre:/^genre/,tropes:/trope/,ending:/hea|hfn/,burn:/burn/,syn:/synopsis/});
+  const col = colsFrom(tab.header, {read:/^read/,title:/^title/,author:/^author/,cover:/cover url|^cover$/,pages:/page/,pub:/publication/,pov:/^pov/,series:/^series$/,count:/how many/,sname:/name of series/,genre:/^genre/,tropes:/trope/,ending:/hea|hfn/,burn:/burn/,syn:/synopsis/,setting:/^setting/});
   const seen = new Map(), cat = new Map(); synMap.clear();
   for(const { r, row } of tab.rows){
     const title = clean(col(r, "title")); if(!title) continue;
@@ -2623,7 +2707,7 @@ function buildBooks(tab, ratings){
     const pages = parseInt(String(col(r, "pages")).replace(/[^\d]/g, ""), 10) || null;
     const inSeries = /^y/i.test(String(col(r, "series")));
     const cv = String(col(r, "cover")).trim();
-    cat.set(id, { t: title, a: author, p: pages, d: clean(col(r, "pub")), v: clean(col(r, "pov")), s: inSeries ? clean(col(r, "count")) : "", n: inSeries ? clean(col(r, "sname")) : "", g: clean(col(r, "genre")), tr: splitList(col(r, "tropes")), e: clean(col(r, "ending")), b: clean(col(r, "burn")), r: isTrue(col(r, "read")), cv: /^https?:\/\//i.test(cv) ? cv : "", row });
+    cat.set(id, { t: title, a: author, p: pages, d: clean(col(r, "pub")), v: clean(col(r, "pov")), s: inSeries ? clean(col(r, "count")) : "", n: inSeries ? clean(col(r, "sname")) : "", g: clean(col(r, "genre")), tr: splitList(col(r, "tropes")), e: clean(col(r, "ending")), b: clean(col(r, "burn")), st: clean(col(r, "setting")), r: isTrue(col(r, "read")), cv: /^https?:\/\//i.test(cv) ? cv : "", row });
     const syn = String(col(r, "syn")).trim(); if(syn) synMap.set(id, syn);
   }
   if(ratings) addRatings(cat, ratings);
@@ -2675,8 +2759,9 @@ async function loadSheets(){
   const keys = SHEET_TABS.map(t => t[0]);
   const results = await Promise.allSettled(keys.map(fetchTab));
   const got = {};
-  results.forEach((res, i) => { if(res.status === "fulfilled") got[keys[i]] = res.value; else if(keys[i] !== "series") sheetErrors.push(SHEET_TABS[i][1]); });
+  results.forEach((res, i) => { if(res.status === "fulfilled") got[keys[i]] = res.value; else if(keys[i] !== "series" && keys[i] !== "authors") sheetErrors.push(SHEET_TABS[i][1]); });
   if(got.series) seriesTab = buildSeriesTab(got.series);
+  if(got.authors) buildAuthors(got.authors);
   if(got.tbr) catalog = buildBooks(got.tbr, got.ratings); else if(!(SETTINGS.sheets || {}).tbr) catalog = new Map();
   if(got.tbw || got.showReviews) wcat = buildWatch(got.tbw, got.showReviews);
   if(got.albums || got.musicReviews) lcat = buildAlbums(got.albums, got.musicReviews);
