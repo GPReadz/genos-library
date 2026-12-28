@@ -145,6 +145,19 @@ select.sel{background:var(--panel);border:1px solid var(--line);border-radius:8p
 .worldmap .pin circle{fill:var(--text);fill-opacity:.9;stroke:var(--panel);stroke-width:1.5}
 .worldmap .pin text{fill:var(--panel);font-size:10px;font-weight:700;text-anchor:middle;pointer-events:none}
 .worldmap .pin:hover circle,.worldmap .pin:focus-visible circle,.worldmap .pin.on circle{fill:var(--accent);fill-opacity:1;stroke:var(--text)}
+.fic-head{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between}
+.fic-kinds{display:flex;flex-wrap:wrap;gap:6px}
+.fic-kind{font-size:.8rem;border:1px solid var(--line);border-radius:999px;padding:3px 10px;color:var(--muted)}.fic-kind b{color:var(--text);margin-left:2px}
+.stamps{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px}
+.stamp{position:relative;display:flex;flex-direction:column;align-items:center;gap:3px;text-align:center;padding:14px 10px 12px;border-radius:8px;cursor:pointer;font:inherit;color:var(--text);
+  background:color-mix(in srgb,var(--k) 12%,var(--panel));border:2px dashed color-mix(in srgb,var(--k) 70%,transparent);transform:rotate(var(--tilt));transition:transform .15s,box-shadow .15s}
+.stamp:hover,.stamp:focus-visible,.stamp.on{transform:rotate(0) scale(1.04);box-shadow:0 6px 18px rgba(0,0,0,.25);outline:none}
+.stamp.on{border-style:solid}
+.stamp i{font-style:normal;font-size:20px;line-height:1}
+.stamp b{font-family:"Gloock",serif;font-weight:400;font-size:1.02rem;line-height:1.15}
+.stamp small{color:var(--muted);font-size:.74rem;text-transform:uppercase;letter-spacing:.06em}
+.stamp em{position:absolute;top:-9px;right:-9px;min-width:22px;height:22px;padding:0 6px;border-radius:999px;background:var(--k);color:#fff;font-style:normal;font-size:.76rem;font-weight:700;display:grid;place-items:center}
+.stamp.k-campus{--k:#7b5ea7}.stamp.k-town{--k:#3f8a6b}.stamp.k-world{--k:#b5562f}
 .mappick{margin-top:10px;border:1px solid var(--line);border-radius:12px;padding:10px 12px;background:var(--raise,var(--panel))}
 .mappick .mp-h{display:flex;align-items:center;gap:8px;margin-bottom:6px}.mappick .mp-h .btn{margin-left:auto;padding:2px 10px}
 .mappick .mp-list{display:flex;flex-wrap:wrap;gap:6px;max-height:220px;overflow:auto}
@@ -724,7 +737,7 @@ function render(){
 }
 
 /* ---------- spines ---------- */
-const APP_VERSION="Dec 27 · Ratings covers";
+const APP_VERSION="Dec 28 · fictional places";
 /* Phones keep an old copy of the page for a while. On open, fetch a fresh copy; if it is a newer version, reload once into it. */
 (async()=>{ try{
   const r=await fetch(location.pathname+location.search,{cache:"reload"}); if(!r.ok) return;
@@ -1009,7 +1022,23 @@ const COUNTRY_SHORT = {"United States of America":"United States","United Kingdo
 const titleCase = s => String(s||"").toLowerCase().replace(/(^|[\s-])\w/g, ch=>ch.toUpperCase());
 const placeKey = s => String(s||"").normalize("NFKD").replace(/[\u0300-\u036f]/g,"").toLowerCase().replace(/^the /,"").replace(/[^a-z0-9 ]/g,"").replace(/\s+/g," ").trim();
 /* "Seattle, Washington, USA" → {country, state, city, label}. US places keep their state for the US map. */
+/* "Fictional: Westbrook University, Vermont, United States" → {name:"Westbrook University", anchor:"Vermont, United States"}.
+   Also accepts "Westbrook University (fictional), Vermont, United States". */
+function parseFictional(s){
+  const t = String(s||"").trim(); if(!t) return null;
+  let m = t.match(/^fictional\s*[:\-–—]\s*(.+)$/i);
+  if(m){ const parts = m[1].split(",").map(x=>x.trim()).filter(Boolean); const name = parts.shift()||""; return name ? { name, anchor:parts.join(", ") } : null; }
+  m = t.match(/^(.+?)\s*\((?:fictional|made[- ]up)\)\s*(?:,\s*(.*))?$/i);
+  if(m) return { name:m[1].trim(), anchor:(m[2]||"").trim() };
+  return null;
+}
+function fictionKind(name){
+  if(/universit|college|academy|\bu\b|school|prep\b|institute|campus/i.test(name)) return "campus";
+  if(/kingdom|realm|world|planet|empire|land\b|isles?\b|fae|faerie|hell|heaven|underworld|\boz\b|space|galaxy|station|dimension|court|lands\b/i.test(name)) return "world";
+  return "town";
+}
 function parsePlace(s){
+  const fic = parseFictional(s); if(fic){ if(!fic.anchor) return null; s = fic.anchor; }
   const country = countryName(s); if(!country) return null;
   const parts = String(s||"").split(",").map(x=>x.trim()).filter(Boolean);
   const last = parts[parts.length-1];
@@ -1074,6 +1103,51 @@ function worldCardHTML(){
     <div id="map-pick" class="mappick" hidden></div>
     <p class="meta" style="margin:8px 0 12px">${note} Pins mark each place; tap one to see its books.</p>
     <div class="worldlist">${barsHTML(s.counts.map(c=>({name:COUNTRY_SHORT[c.name]||c.name,n:c.n})),12)}</div></div>`;
+}
+const FIC_KINDS = { campus:{ icon:"🎓", label:"Campuses" }, town:{ icon:"🏡", label:"Towns & cities" }, world:{ icon:"🐉", label:"Other worlds" } };
+function fictionSummary(scope){
+  const list = books().filter(b=>scope==="all"?true:b.status==="read");
+  const m = new Map(); let real = 0;
+  for(const b of list){
+    const f = parseFictional(b.setting);
+    if(!f){ if(parsePlace(b.setting)) real++; continue; }
+    const k = placeKey(f.name);
+    const x = m.get(k) || { name:f.name, anchor:"", kind:fictionKind(f.name), books:[] };
+    if(!x.anchor && f.anchor) x.anchor = f.anchor;
+    x.books.push(b); m.set(k, x);
+  }
+  const places = [...m.values()].sort((a,b)=>b.books.length-a.books.length||a.name.localeCompare(b.name));
+  const nBooks = places.reduce((t,p)=>t+p.books.length,0);
+  const kinds = {}; places.forEach(p=>{ kinds[p.kind]=(kinds[p.kind]||0)+p.books.length; });
+  return { places, nBooks, real, kinds, total:list.length };
+}
+function fictionCardHTML(){
+  const scope = ui.worldScope||"read";
+  const f = fictionSummary(scope);
+  const who = scope==="all" ? "on your list" : "you've read";
+  if(!f.places.length) return `<div class="scard fic" style="grid-column:1/-1"><h3>Places that don't exist</h3><p class="meta" style="margin:0">No made-up settings ${who} yet. In the Setting column, write <b>Fictional: Westbrook University, Vermont, United States</b> (or just <b>Fictional: Westbrook University</b>) and it shows up here, with the real state or country still going on the map.</p></div>`;
+  const pct = Math.round(100*f.nBooks/Math.max(1,f.nBooks+f.real));
+  const stampAnchor = a => { if(!a) return "somewhere imaginary"; const p = parsePlace(a); return "in "+(p ? (p.state||COUNTRY_SHORT[p.country]||p.country) : a); };
+  return `<div class="scard fic" style="grid-column:1/-1">
+    <div class="fic-head"><h3 style="margin:0">Places that don't exist · ${f.nBooks.toLocaleString()} ${f.nBooks===1?"book":"books"}</h3>
+      <div class="fic-kinds">${Object.entries(FIC_KINDS).filter(([k])=>f.kinds[k]).map(([k,v])=>`<span class="fic-kind">${v.icon} ${v.label} <b>${f.kinds[k]}</b></span>`).join("")}</div></div>
+    <p class="meta" style="margin:6px 0 14px">${pct}% of the books ${who} with a setting take place somewhere made-up, across ${f.places.length} invented ${f.places.length===1?"place":"places"}.</p>
+    <div class="stamps">${f.places.slice(0,24).map((p,i)=>`<button type="button" class="stamp k-${p.kind}" data-fic="${i}" style="--tilt:${((i*37)%7-3)*0.9}deg"><i>${FIC_KINDS[p.kind].icon}</i><b>${esc(p.name)}</b><small>${esc(stampAnchor(p.anchor))}</small><em>${p.books.length}</em></button>`).join("")}</div>
+    ${f.places.length>24?`<p class="meta" style="margin:10px 0 0">+ ${f.places.length-24} more</p>`:""}
+    <div id="fic-pick" class="mappick" hidden></div></div>`;
+}
+function wireFictionCard(){
+  const card = document.querySelector(".scard.fic"); if(!card) return;
+  const f = fictionSummary(ui.worldScope||"read"), pick = card.querySelector("#fic-pick");
+  card.querySelectorAll("[data-fic]").forEach(btn=>btn.addEventListener("click",()=>{
+    const p = f.places[+btn.dataset.fic]; if(!p||!pick) return;
+    card.querySelectorAll(".stamp.on").forEach(x=>x.classList.remove("on")); btn.classList.add("on");
+    const bs = p.books.slice().sort((a,b)=>a.title.localeCompare(b.title));
+    pick.hidden = false;
+    pick.innerHTML = `<div class="mp-h"><b>${esc(p.name)}</b> <span class="meta">${p.anchor?esc(p.anchor)+" · ":""}${bs.length} ${bs.length===1?"book":"books"}</span><button class="btn" type="button" id="fp-x" aria-label="Close">✕</button></div><div class="mp-list">${bs.map(b=>`<button type="button" class="mp-b" data-open="${esc(b.id)}"><span class="dot" style="background:${genreColor(b.genre)}"></span>${esc(b.title)}<small>${esc(b.author)}</small></button>`).join("")}</div>`;
+    pick.querySelectorAll("[data-open]").forEach(b=>b.addEventListener("click",()=>openDetail(b.dataset.open)));
+    pick.querySelector("#fp-x").addEventListener("click",()=>{ pick.hidden=true; btn.classList.remove("on"); });
+  }));
 }
 let worldTopo = null, usTopo = null, placesDB = null;
 function loadScript(src){ return new Promise((res,rej)=>{ if(document.querySelector(`script[src="${src}"]`)) return res(); const sc=document.createElement("script"); sc.src=src; sc.onload=res; sc.onerror=rej; document.head.appendChild(sc); }); }
@@ -1184,7 +1258,7 @@ function renderStats(){
   let out=`<div class="view-head"><div><h1>${yr==="all"?"All-time stats":`${esc(yr)} in books`}</h1><p class="sub">Built from the books you've marked read${yr==="all"?"":` with a finish date in ${esc(yr)}`}.${yr!=="all"&&noDate?` ${noDate.toLocaleString()} read book${noDate===1?" has":"s have"} no finish date, so ${noDate===1?"it only counts":"they only count"} in All time.`:""}</p></div>
     <div class="toolbar"><select class="sel" id="st-year" aria-label="Year">${years.map(y=>`<option value="${y}" ${y===yr?"selected":""}>${y}</option>`).join("")}<option value="all" ${yr==="all"?"selected":""}>All time</option></select>${st.list.length?`<button class="btn primary" type="button" id="st-post">Make a post</button>`:""}</div></div>`;
   if(yr!=="all"&&(yr===cy||goalFor(yr))) out+=`<div class="scards" style="grid-template-columns:1fr">${goalCardHTML(yr)}</div>`;
-  const worldHTML=`<div class="scards" style="grid-template-columns:1fr">${worldCardHTML()}</div>`;
+  const worldHTML=`<div class="scards" style="grid-template-columns:1fr">${worldCardHTML()}${fictionCardHTML()}</div>`;
   if(!st.list.length) return out+worldHTML+`<div class="empty"><h2>No finished books ${yr==="all"?"yet":"in "+esc(yr)+" yet"}</h2><p>Mark a book read and give it a finish date, and your stats fill in here.</p></div>`;
   out+=`<div class="stats">
     <div class="stat"><b>${st.list.length.toLocaleString()}</b><span>books read</span></div>
@@ -1530,6 +1604,7 @@ function wire(){
   if(g("f-series")) g("f-series").addEventListener("change",e=>{ui.seriesShow=e.target.value;ui.seriesLimit=30;render();});
   if(g("next-all")) g("next-all").addEventListener("click",()=>{ui.nextAll=!ui.nextAll;render();});
   if(g("st-year")) g("st-year").addEventListener("change",e=>{ui.statsYear=e.target.value;render();});
+  wireFictionCard();
   if(g("w-region")) g("w-region").addEventListener("change",e=>{ui.worldRegion=e.target.value;render();});
   if(g("w-mode")) g("w-mode").addEventListener("change",e=>{ui.worldMode=e.target.value;render();});
   if(g("w-scope")) g("w-scope").addEventListener("change",e=>{ui.worldScope=e.target.value;render();});
