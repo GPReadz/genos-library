@@ -737,7 +737,7 @@ function render(){
 }
 
 /* ---------- spines ---------- */
-const APP_VERSION="Dec 28 · fictional places";
+const APP_VERSION="Dec 28 · 2027 stats";
 /* Phones keep an old copy of the page for a while. On open, fetch a fresh copy; if it is a newer version, reload once into it. */
 (async()=>{ try{
   const r=await fetch(location.pathname+location.search,{cache:"reload"}); if(!r.ok) return;
@@ -802,6 +802,7 @@ function goalPace(yr,goal,done){
 }
 function paceText(yr,goal,done){
   if(!goal) return "";
+  if(Number(yr)>new Date().getFullYear()&&!done){ const wk=goal/52; return `Starts January 1. That's about ${wk>=1?Math.round(wk*10)/10+" a week":Math.round(goal/12*10)/10+" a month"}.`; }
   if(done>=goal) return `Goal reached${done>goal?`, ${done-goal} past it`:""}!`;
   const p=goalPace(yr,goal,done);
   if(p.past) return `Finished ${goal-done} short of the goal.`;
@@ -1250,14 +1251,15 @@ function miniBook(b){ return b?`<button class="linkish" type="button" data-open=
 function renderStats(){
   const read=books().filter(b=>b.status==="read");
   const cy=String(new Date().getFullYear());
-  const years=[...new Set([cy,...read.map(b=>String(b.finished||"").slice(0,4)).filter(y=>/^\d{4}$/.test(y))])].sort().reverse();
+  const nextYr=new Date().getMonth()>=10?[String(+cy+1)]:[]; // from November, next year is ready to plan
+  const years=[...new Set([...nextYr,cy,...read.map(b=>String(b.finished||"").slice(0,4)).filter(y=>/^\d{4}$/.test(y))])].sort().reverse();
   const yr=ui.statsYear&&(ui.statsYear==="all"||years.includes(ui.statsYear))?ui.statsYear:cy; ui.statsYear=yr;
   const st=statsFor(yr), label=yr==="all"?"all time":yr;
   const noDate=read.filter(b=>!b.finished).length;
   queueCovers("book",st.fives.slice(0,24));
   let out=`<div class="view-head"><div><h1>${yr==="all"?"All-time stats":`${esc(yr)} in books`}</h1><p class="sub">Built from the books you've marked read${yr==="all"?"":` with a finish date in ${esc(yr)}`}.${yr!=="all"&&noDate?` ${noDate.toLocaleString()} read book${noDate===1?" has":"s have"} no finish date, so ${noDate===1?"it only counts":"they only count"} in All time.`:""}</p></div>
     <div class="toolbar"><select class="sel" id="st-year" aria-label="Year">${years.map(y=>`<option value="${y}" ${y===yr?"selected":""}>${y}</option>`).join("")}<option value="all" ${yr==="all"?"selected":""}>All time</option></select>${st.list.length?`<button class="btn primary" type="button" id="st-post">Make a post</button>`:""}</div></div>`;
-  if(yr!=="all"&&(yr===cy||goalFor(yr))) out+=`<div class="scards" style="grid-template-columns:1fr">${goalCardHTML(yr)}</div>`;
+  if(yr!=="all"&&(yr>=cy||goalFor(yr))) out+=`<div class="scards" style="grid-template-columns:1fr">${goalCardHTML(yr)}</div>`;
   const worldHTML=`<div class="scards" style="grid-template-columns:1fr">${worldCardHTML()}${fictionCardHTML()}</div>`;
   if(!st.list.length) return out+worldHTML+`<div class="empty"><h2>No finished books ${yr==="all"?"yet":"in "+esc(yr)+" yet"}</h2><p>Mark a book read and give it a finish date, and your stats fill in here.</p></div>`;
   out+=`<div class="stats">
