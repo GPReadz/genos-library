@@ -141,6 +141,15 @@ select.sel{background:var(--panel);border:1px solid var(--line);border-radius:8p
 .slegend span{display:inline-flex;align-items:center;gap:6px}
 .worldmap svg{width:100%;height:auto;display:block}
 .worldmap path:hover{stroke:var(--text);stroke-width:1}
+.worldmap .pin{cursor:pointer;outline:none}
+.worldmap .pin circle{fill:var(--text);fill-opacity:.9;stroke:var(--panel);stroke-width:1.5}
+.worldmap .pin text{fill:var(--panel);font-size:10px;font-weight:700;text-anchor:middle;pointer-events:none}
+.worldmap .pin:hover circle,.worldmap .pin:focus-visible circle,.worldmap .pin.on circle{fill:var(--accent);fill-opacity:1;stroke:var(--text)}
+.mappick{margin-top:10px;border:1px solid var(--line);border-radius:12px;padding:10px 12px;background:var(--raise,var(--panel))}
+.mappick .mp-h{display:flex;align-items:center;gap:8px;margin-bottom:6px}.mappick .mp-h .btn{margin-left:auto;padding:2px 10px}
+.mappick .mp-list{display:flex;flex-wrap:wrap;gap:6px;max-height:220px;overflow:auto}
+.mappick .mp-b{display:flex;align-items:center;gap:6px;border:1px solid var(--line);background:var(--panel);color:var(--text);border-radius:999px;padding:5px 11px;font:inherit;font-size:.86rem;cursor:pointer;text-align:left}
+.mappick .mp-b small{color:var(--muted);margin-left:2px}.mappick .mp-b .dot{width:8px;height:8px;border-radius:50%;flex:none}
 .worldlist .hbar{grid-template-columns:minmax(0,1.2fr) minmax(60px,2fr) 34px}
 .months{display:grid;grid-template-columns:repeat(12,1fr);gap:6px;align-items:end;height:140px}
 .months div{display:flex;flex-direction:column;align-items:center;justify-content:flex-end;height:100%;font-size:11px;color:var(--muted);gap:4px}
@@ -715,7 +724,7 @@ function render(){
 }
 
 /* ---------- spines ---------- */
-const APP_VERSION="Dec 26 · erotica subgenres";
+const APP_VERSION="Dec 27 · US map + pins";
 /* Phones keep an old copy of the page for a while. On open, fetch a fresh copy; if it is a newer version, reload once into it. */
 (async()=>{ try{
   const r=await fetch(location.pathname+location.search,{cache:"reload"}); if(!r.ok) return;
@@ -997,48 +1006,142 @@ function countryName(s){
   return c.replace(/\b\w/g, ch=>ch.toUpperCase());
 }
 const COUNTRY_SHORT = {"United States of America":"USA","United Kingdom":"UK"};
-function worldCounts(mode, scope){
-  const list = books().filter(b=>scope==="all"?true:b.status==="read");
-  const m = new Map(); let n = 0, none = 0;
-  for(const b of list){
-    const cs = mode==="authors" ? [...new Set(authorsOf(b).map(a=>countryName(a.country)).filter(Boolean))] : [countryName(b.setting)].filter(Boolean);
-    if(!cs.length){ none++; continue; } n++;
-    cs.forEach(c=>m.set(c,(m.get(c)||0)+1));
-  }
-  return { counts:[...m.entries()].map(([name,n])=>({name,n})).sort((a,b)=>b.n-a.n||a.name.localeCompare(b.name)), withPlace:n, without:none, total:list.length };
+const titleCase = s => String(s||"").toLowerCase().replace(/(^|[\s-])\w/g, ch=>ch.toUpperCase());
+const placeKey = s => String(s||"").normalize("NFKD").replace(/[\u0300-\u036f]/g,"").toLowerCase().replace(/^the /,"").replace(/[^a-z0-9 ]/g,"").replace(/\s+/g," ").trim();
+/* "Seattle, Washington, USA" → {country, state, city, label}. US places keep their state for the US map. */
+function parsePlace(s){
+  const country = countryName(s); if(!country) return null;
+  const parts = String(s||"").split(",").map(x=>x.trim()).filter(Boolean);
+  const last = parts[parts.length-1];
+  const pre = (US_STATE_RE.test(last)||CA_PROV_RE.test(last)) ? parts.slice() : parts.slice(0,-1);
+  let state = "", city = "";
+  if(country==="United States of America"){
+    const dc = pre.findIndex(x=>/^(washington,?\s*)?d\.?\s?c\.?$/i.test(x));
+    const si = dc>=0 ? dc : pre.findIndex(x=>US_STATE_RE.test(x));
+    if(si>=0){ state = dc>=0 ? "District of Columbia" : titleCase(pre[si]); city = dc>=0 ? "" : (si>0 ? pre[0] : ""); }
+    else city = pre[0]||"";
+  } else city = pre.length ? pre[0] : "";
+  if(/fictional|fantasy|unknown|various/i.test(city)) city = "";
+  const label = [city, state, COUNTRY_SHORT[country]||country].filter(Boolean).join(", ");
+  return { country, state, city, label };
 }
+/* Each book's places for the map: its setting, or its authors' home places. */
+function mapEntries(mode, scope){
+  const list = books().filter(b=>scope==="all"?true:b.status==="read");
+  const out = []; let none = 0;
+  for(const b of list){
+    const raw = mode==="authors" ? authorsOf(b).map(a=>a.country) : [b.setting];
+    const seen = new Set(), ps = [];
+    for(const r of raw){ const p = parsePlace(r); if(p && !seen.has(p.label)){ seen.add(p.label); ps.push(p); } }
+    if(!ps.length){ none++; continue; }
+    ps.forEach(p=>out.push({ b, p }));
+  }
+  return { entries:out, total:list.length, without:none };
+}
+function mapSummary(mode, scope, region){
+  const all = mapEntries(mode, scope);
+  const us = region==="us";
+  const entries = us ? all.entries.filter(e=>e.p.country==="United States of America") : all.entries;
+  const m = new Map(), booksWith = new Set(); let noState = 0;
+  for(const e of entries){
+    const k = us ? e.p.state : e.p.country;
+    if(!k){ noState++; continue; }
+    booksWith.add(e.b.id);
+    const x = m.get(k) || { name:k, ids:new Set() }; x.ids.add(e.b.id); m.set(k, x);
+  }
+  const counts = [...m.values()].map(x=>({ name:x.name, n:x.ids.size })).sort((a,b)=>b.n-a.n||a.name.localeCompare(b.name));
+  return { counts, entries, withPlace:booksWith.size, total:all.total, noState };
+}
+// kept for older callers
+function worldCounts(mode, scope){ const s = mapSummary(mode, scope, "world"); return { counts:s.counts, withPlace:s.withPlace, without:s.total-s.withPlace, total:s.total }; }
 function worldCardHTML(){
-  const mode = ui.worldMode||"setting", scope = ui.worldScope||"read";
-  const w = worldCounts(mode, scope);
-  const what = mode==="authors"?"author countries":"book settings";
+  const mode = ui.worldMode||"setting", scope = ui.worldScope||"read", region = ui.worldRegion||"world";
+  const s = mapSummary(mode, scope, region);
+  const us = region==="us";
+  const what = mode==="authors"?"author home places":"book settings";
+  const unit = us ? (s.counts.length===1?"state":"states") : (s.counts.length===1?"country":"countries");
+  const note = us
+    ? `${s.withPlace.toLocaleString()} of ${s.total.toLocaleString()} books ${mode==="authors"?"have an author with a US state on your Authors tab":"are set in a US state"}.${s.noState?` ${s.noState.toLocaleString()} more ${s.noState===1?"just says":"just say"} “USA”, so ${s.noState===1?"it can't":"they can't"} go on a state yet.`:""}`
+    : `${s.withPlace.toLocaleString()} of ${s.total.toLocaleString()} books have ${mode==="authors"?"an author country on your Authors tab":"a Setting filled in"}.${s.withPlace<s.total?" Fill in more on your sheet to grow the map.":""}`;
   return `<div class="scard" style="grid-column:1/-1"><div style="display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;margin-bottom:10px">
-      <h3 style="margin:0">Around the world · ${w.counts.length} ${w.counts.length===1?"country":"countries"}</h3>
+      <h3 style="margin:0">${us?"Across the US":"Around the world"} · ${s.counts.length} ${unit}</h3>
       <div class="toolbar" style="margin:0">
+        <select class="sel" id="w-region" aria-label="Map"><option value="world" ${!us?"selected":""}>World map</option><option value="us" ${us?"selected":""}>US map</option></select>
         <select class="sel" id="w-mode" aria-label="Map shows"><option value="setting" ${mode==="setting"?"selected":""}>Where books are set</option><option value="authors" ${mode==="authors"?"selected":""}>Where authors are from</option></select>
         <select class="sel" id="w-scope" aria-label="Which books"><option value="read" ${scope==="read"?"selected":""}>Books I've read</option><option value="all" ${scope==="all"?"selected":""}>My whole list</option></select>
       </div></div>
-    <div id="world-map" class="worldmap" aria-label="World map of ${esc(what)}"><p class="meta">Loading map…</p></div>
-    <p class="meta" style="margin:8px 0 12px">${w.withPlace.toLocaleString()} of ${w.total.toLocaleString()} books have ${mode==="authors"?"an author country on your Authors tab":"a Setting filled in"}.${w.without?` Fill in more on your sheet to grow the map.`:""}</p>
-    <div class="worldlist">${barsHTML(w.counts.map(c=>({name:COUNTRY_SHORT[c.name]||c.name,n:c.n})),12)}</div></div>`;
+    <div id="world-map" class="worldmap" aria-label="${us?"US":"World"} map of ${esc(what)}"><p class="meta">Loading map…</p></div>
+    <div id="map-pick" class="mappick" hidden></div>
+    <p class="meta" style="margin:8px 0 12px">${note} Pins mark each place; tap one to see its books.</p>
+    <div class="worldlist">${barsHTML(s.counts.map(c=>({name:COUNTRY_SHORT[c.name]||c.name,n:c.n})),12)}</div></div>`;
 }
-let worldTopo = null;
+let worldTopo = null, usTopo = null, placesDB = null;
 function loadScript(src){ return new Promise((res,rej)=>{ if(document.querySelector(`script[src="${src}"]`)) return res(); const sc=document.createElement("script"); sc.src=src; sc.onload=res; sc.onerror=rej; document.head.appendChild(sc); }); }
+/* Centroid of a feature's biggest piece, so France isn't pinned in the Atlantic because of French Guiana. */
+function mainCentroid(f){
+  const g = f.geometry; if(!g) return null;
+  if(g.type!=="MultiPolygon") return d3.geoCentroid(f);
+  let best = null, area = -1;
+  for(const c of g.coordinates){ const piece = { type:"Feature", geometry:{ type:"Polygon", coordinates:c } }; const a = d3.geoArea(piece); if(a>area){ area=a; best=piece; } }
+  return d3.geoCentroid(best);
+}
 async function drawWorldMap(){
   const el = document.getElementById("world-map"); if(!el) return;
+  const region = ui.worldRegion||"world", us = region==="us";
   try{
     if(!window.d3) await loadScript("https://cdn.jsdelivr.net/npm/d3@7/dist/d3.min.js");
     if(!window.topojson) await loadScript("https://cdn.jsdelivr.net/npm/topojson-client@3/dist/topojson-client.min.js");
-    if(!worldTopo) worldTopo = await (await fetch("https://cdn.jsdelivr.net/npm/world-atlas@2/countries-110m.json")).json();
-  }catch(e){ el.innerHTML = `<p class="meta">Couldn't load the map right now. The country list below still works.</p>`; return; }
+    const jobs = [];
+    if(!worldTopo) jobs.push(fetch("https://cdn.jsdelivr.net/npm/world-atlas@2/countries-110m.json").then(r=>r.json()).then(j=>worldTopo=j));
+    if(!usTopo) jobs.push(fetch("https://cdn.jsdelivr.net/npm/us-atlas@3/states-10m.json").then(r=>r.json()).then(j=>usTopo=j));
+    if(!placesDB) jobs.push(fetch("geo/places.json").then(r=>r.ok?r.json():{}).catch(()=>({})).then(j=>placesDB=j));
+    await Promise.all(jobs);
+  }catch(e){ el.innerHTML = `<p class="meta">Couldn't load the map right now. The list below still works.</p>`; return; }
   if(!document.body.contains(el)) return;
-  const w = worldCounts(ui.worldMode||"setting", ui.worldScope||"read");
-  const by = new Map(w.counts.map(c=>[c.name,c.n])); const max = Math.max(1,...w.counts.map(c=>c.n));
-  const feats = topojson.feature(worldTopo, worldTopo.objects.countries).features.filter(f=>f.properties.name!=="Antarctica");
-  const W = 960, H = 470, proj = d3.geoNaturalEarth1().fitSize([W,H],{type:"FeatureCollection",features:feats}), path = d3.geoPath(proj);
+  const s = mapSummary(ui.worldMode||"setting", ui.worldScope||"read", region);
+  const by = new Map(s.counts.map(c=>[c.name,c.n])); const max = Math.max(1,...s.counts.map(c=>c.n));
+  const worldFeats = topojson.feature(worldTopo, worldTopo.objects.countries).features.filter(f=>f.properties.name!=="Antarctica");
+  const stateFeats = usTopo ? topojson.feature(usTopo, usTopo.objects.states).features : [];
+  const feats = us ? stateFeats : worldFeats;
+  const W = 960, H = us ? 560 : 470;
+  const proj = us ? d3.geoAlbersUsa().fitSize([W,H],{type:"FeatureCollection",features:stateFeats}) : d3.geoNaturalEarth1().fitSize([W,H],{type:"FeatureCollection",features:worldFeats});
+  const path = d3.geoPath(proj);
   const accent = getComputedStyle(document.documentElement).getPropertyValue("--accent").trim()||"#b5835a";
-  const nameOf = f => ({"United States of America":"United States of America","Dem. Rep. Congo":"DR Congo"})[f.properties.name]||f.properties.name;
-  el.innerHTML = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="World map"><g>${feats.map(f=>{ const n=by.get(nameOf(f))||0; const op=n?0.25+0.75*Math.sqrt(n/max):0;
-    return `<path d="${path(f)}" fill="${n?accent:"var(--line)"}" fill-opacity="${n?op.toFixed(2):1}" stroke="var(--panel)" stroke-width="0.5"><title>${esc(f.properties.name)}${n?": "+n+(n===1?" book":" books"):""}</title></path>`; }).join("")}</g></svg>`;
+  const nameOf = f => f.properties.name;
+  // where each place goes: the city if we know it, else its state, else its country
+  const cCent = new Map(worldFeats.map(f=>[f.properties.name, mainCentroid(f)]));
+  const sCent = new Map(stateFeats.map(f=>[f.properties.name, mainCentroid(f)]));
+  const locate = p => {
+    const t = placesDB && placesDB[p.country.toLowerCase()];
+    if(t && p.city){ const c = placeKey(p.city); const v = p.state ? (t[c+"|"+p.state.toLowerCase()] || (p.country==="United States of America"?null:t[c])) : t[c]; if(v) return { ll:[v[1],v[0]], where:p.label }; }
+    if(p.state && sCent.get(p.state)) return { ll:sCent.get(p.state), where:[p.state, "USA"].join(", ") };
+    if(us) return null;
+    const cc = cCent.get(p.country); return cc ? { ll:cc, where:COUNTRY_SHORT[p.country]||p.country } : null;
+  };
+  const pins = new Map();
+  for(const e of s.entries){
+    const loc = locate(e.p); if(!loc) continue;
+    const xy = proj(loc.ll); if(!xy) continue;
+    const k = loc.where; const pin = pins.get(k) || { where:k, xy, books:new Map() }; pin.books.set(e.b.id, e.b); pins.set(k, pin);
+  }
+  const pinList = [...pins.values()].sort((a,b)=>b.books.size-a.books.size); // big pins under small ones
+  const pmax = Math.max(1,...pinList.map(p=>p.books.size));
+  const rOf = n => (us?4:3) + (us?9:7)*Math.sqrt(n/pmax);
+  el.innerHTML = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${us?"US":"World"} map"><g>${feats.map(f=>{ const n=by.get(nameOf(f))||0; const op=n?0.25+0.75*Math.sqrt(n/max):0;
+    return `<path d="${path(f)}" fill="${n?accent:"var(--line)"}" fill-opacity="${n?op.toFixed(2):1}" stroke="var(--panel)" stroke-width="${us?0.8:0.5}"><title>${esc(nameOf(f))}${n?": "+n+(n===1?" book":" books"):""}</title></path>`; }).join("")}</g>
+    <g class="pins">${pinList.map((p,i)=>{ const n=p.books.size; const titles=[...p.books.values()].slice(0,6).map(b=>b.title).join(", ")+(n>6?"…":"");
+      return `<g class="pin" data-pin="${i}" tabindex="0" role="button" aria-label="${esc(p.where)}: ${n} ${n===1?"book":"books"}"><circle cx="${p.xy[0].toFixed(1)}" cy="${p.xy[1].toFixed(1)}" r="${rOf(n).toFixed(1)}"/>${n>1&&rOf(n)>=8?`<text x="${p.xy[0].toFixed(1)}" y="${(p.xy[1]+3.5).toFixed(1)}">${n}</text>`:""}<title>${esc(p.where)} · ${n} ${n===1?"book":"books"}: ${esc(titles)}</title></g>`; }).join("")}</g></svg>`;
+  const pick = document.getElementById("map-pick");
+  const show = i => {
+    const p = pinList[i]; if(!p||!pick) return;
+    el.querySelectorAll(".pin.on").forEach(x=>x.classList.remove("on")); const g = el.querySelector(`[data-pin="${i}"]`); if(g) g.classList.add("on");
+    const bs = [...p.books.values()].sort((a,b)=>a.title.localeCompare(b.title));
+    pick.hidden = false;
+    pick.innerHTML = `<div class="mp-h"><b>${esc(p.where)}</b> <span class="meta">${bs.length} ${bs.length===1?"book":"books"}</span><button class="btn" type="button" id="mp-x" aria-label="Close">✕</button></div><div class="mp-list">${bs.map(b=>`<button type="button" class="mp-b" data-open="${esc(b.id)}"><span class="dot" style="background:${genreColor(b.genre)}"></span>${esc(b.title)}<small>${esc(b.author)}</small></button>`).join("")}</div>`;
+    pick.querySelectorAll("[data-open]").forEach(b=>b.addEventListener("click",()=>openDetail(b.dataset.open)));
+    pick.querySelector("#mp-x").addEventListener("click",()=>{ pick.hidden=true; el.querySelectorAll(".pin.on").forEach(x=>x.classList.remove("on")); });
+  };
+  el.querySelectorAll(".pin").forEach(g=>{ const i=+g.dataset.pin; g.addEventListener("click",()=>show(i)); g.addEventListener("keydown",ev=>{ if(ev.key==="Enter"||ev.key===" "){ ev.preventDefault(); show(i); } }); });
 }
 
 /* ---------- stats / year in review ---------- */
@@ -1427,6 +1530,7 @@ function wire(){
   if(g("f-series")) g("f-series").addEventListener("change",e=>{ui.seriesShow=e.target.value;ui.seriesLimit=30;render();});
   if(g("next-all")) g("next-all").addEventListener("click",()=>{ui.nextAll=!ui.nextAll;render();});
   if(g("st-year")) g("st-year").addEventListener("change",e=>{ui.statsYear=e.target.value;render();});
+  if(g("w-region")) g("w-region").addEventListener("change",e=>{ui.worldRegion=e.target.value;render();});
   if(g("w-mode")) g("w-mode").addEventListener("change",e=>{ui.worldMode=e.target.value;render();});
   if(g("w-scope")) g("w-scope").addEventListener("change",e=>{ui.worldScope=e.target.value;render();});
   if(g("world-map")) drawWorldMap();
