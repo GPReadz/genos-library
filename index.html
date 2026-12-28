@@ -724,7 +724,7 @@ function render(){
 }
 
 /* ---------- spines ---------- */
-const APP_VERSION="Dec 27 · US map + pins";
+const APP_VERSION="Dec 27 · Ratings covers";
 /* Phones keep an old copy of the page for a while. On open, fetch a fresh copy; if it is a newer version, reload once into it. */
 (async()=>{ try{
   const r=await fetch(location.pathname+location.search,{cache:"reload"}); if(!r.ok) return;
@@ -1005,7 +1005,7 @@ function countryName(s){
   if(/fictional|fantasy|world|space|planet|unknown|various|n\/a/i.test(c)) return "";
   return c.replace(/\b\w/g, ch=>ch.toUpperCase());
 }
-const COUNTRY_SHORT = {"United States of America":"USA","United Kingdom":"UK"};
+const COUNTRY_SHORT = {"United States of America":"United States","United Kingdom":"UK"};
 const titleCase = s => String(s||"").toLowerCase().replace(/(^|[\s-])\w/g, ch=>ch.toUpperCase());
 const placeKey = s => String(s||"").normalize("NFKD").replace(/[\u0300-\u036f]/g,"").toLowerCase().replace(/^the /,"").replace(/[^a-z0-9 ]/g,"").replace(/\s+/g," ").trim();
 /* "Seattle, Washington, USA" → {country, state, city, label}. US places keep their state for the US map. */
@@ -1061,7 +1061,7 @@ function worldCardHTML(){
   const what = mode==="authors"?"author home places":"book settings";
   const unit = us ? (s.counts.length===1?"state":"states") : (s.counts.length===1?"country":"countries");
   const note = us
-    ? `${s.withPlace.toLocaleString()} of ${s.total.toLocaleString()} books ${mode==="authors"?"have an author with a US state on your Authors tab":"are set in a US state"}.${s.noState?` ${s.noState.toLocaleString()} more ${s.noState===1?"just says":"just say"} “USA”, so ${s.noState===1?"it can't":"they can't"} go on a state yet.`:""}`
+    ? `${s.withPlace.toLocaleString()} of ${s.total.toLocaleString()} books ${mode==="authors"?"have an author with a US state on your Authors tab":"are set in a US state"}.${s.noState?` ${s.noState.toLocaleString()} more ${s.noState===1?"just says":"just say"} “United States”, so ${s.noState===1?"it can't":"they can't"} go on a state yet.`:""}`
     : `${s.withPlace.toLocaleString()} of ${s.total.toLocaleString()} books have ${mode==="authors"?"an author country on your Authors tab":"a Setting filled in"}.${s.withPlace<s.total?" Fill in more on your sheet to grow the map.":""}`;
   return `<div class="scard" style="grid-column:1/-1"><div style="display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;margin-bottom:10px">
       <h3 style="margin:0">${us?"Across the US":"Around the world"} · ${s.counts.length} ${unit}</h3>
@@ -1114,7 +1114,7 @@ async function drawWorldMap(){
   const locate = p => {
     const t = placesDB && placesDB[p.country.toLowerCase()];
     if(t && p.city){ const c = placeKey(p.city); const v = p.state ? (t[c+"|"+p.state.toLowerCase()] || (p.country==="United States of America"?null:t[c])) : t[c]; if(v) return { ll:[v[1],v[0]], where:p.label }; }
-    if(p.state && sCent.get(p.state)) return { ll:sCent.get(p.state), where:[p.state, "USA"].join(", ") };
+    if(p.state && sCent.get(p.state)) return { ll:sCent.get(p.state), where:[p.state, "United States"].join(", ") };
     if(us) return null;
     const cc = cCent.get(p.country); return cc ? { ll:cc, where:COUNTRY_SHORT[p.country]||p.country } : null;
   };
@@ -2783,7 +2783,7 @@ function seriesPos(b){ const r = seriesRow(b); return r ? titleAt(r, b) : -1; }
 /* The Ratings tab: books already read, top to bottom in the order they were read. Each row marks the
    matching TBR book read (with rating, spice and quote), or adds the book if it isn't on the TBR list. */
 function addRatings(cat, tab){
-  const R = colsFrom(tab.header, {title:/^title/,author:/^author/,pages:/page/,mcs:/^mcs?$|main char/,genre:/^genre/,series:/^series/,sname:/name of series/,rating:/^rating/,spice:/spice/,quote:/quote/,setting:/^setting/});
+  const R = colsFrom(tab.header, {title:/^title/,author:/^author/,pages:/page/,mcs:/^mcs?$|main char/,genre:/^genre/,series:/^series/,sname:/name of series/,rating:/^rating/,spice:/spice/,quote:/quote/,setting:/^setting/,cover:/cover url|^cover$/});
   const byTitle = new Map();
   for(const [id, c] of cat){ const k = nkey(c.t); if(!byTitle.has(k)) byTitle.set(k, []); byTitle.get(k).push(id); }
   const seen = new Map(); let order = 0;
@@ -2795,7 +2795,8 @@ function addRatings(cat, tab){
     const mcs = clean(R(r, "mcs")), rt = parseFloat(R(r, "rating")), sp = clean(R(r, "spice")), q = String(R(r, "quote")).trim();
     const extra = { r: true, rr: ++order, rt: rt > 0 ? rt : 0, sp: /^\d/.test(sp) ? sp : "", q, mc: /^none$/i.test(mcs) ? "" : mcs };
     const stg = clean(R(r, "setting")); if(stg) extra.st = stg;
-    if(id){ const c = cat.get(id); const keep = c.st; Object.assign(c, extra); if(keep && !stg) c.st = keep; continue; }
+    const rcv = String(R(r, "cover")).trim(); if(/^https?:\/\//i.test(rcv)) extra.cv = rcv;
+    if(id){ const c = cat.get(id); const keep = c.st, keepCv = c.cv; Object.assign(c, extra); if(keep && !stg) c.st = keep; if(keepCv) c.cv = keepCv; continue; }
     const inSeries = /^y/i.test(String(R(r, "series")));
     const nid = uniqueId(seen, slug(t) + "--" + slug(a).slice(0, 40));
     cat.set(cat.has(nid) ? nid + "-r" : nid, { t, a, p: parseInt(String(R(r, "pages")).replace(/[^\d]/g, ""), 10) || null, g: clean(R(r, "genre")), n: inSeries ? clean(R(r, "sname")) : "", s: "", tr: [], row: 200000 + order, ...extra });
