@@ -166,7 +166,7 @@ select.sel{background:var(--panel);border:1px solid var(--line);border-radius:8p
   font-size:.5rem;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:rgba(90,61,43,.75);transform:rotate(-14deg);padding:4px;line-height:1.1}
 .pc-lines{position:absolute;left:12px;right:8px;bottom:26px;display:flex;flex-direction:column;gap:9px}.pc-lines i{display:block;height:1px;background:#cdbca2}
 .pc-kind{position:absolute;left:12px;bottom:6px;font-size:.62rem;text-transform:uppercase;letter-spacing:.1em;color:var(--k);font-weight:700}
-.postcard.k-campus{--k:#7b5ea7}.postcard.k-town{--k:#3f8a6b}.postcard.k-world{--k:#b5562f}
+.postcard.k-campus{--k:#7b5ea7}.postcard.k-town{--k:#3f8a6b}.postcard.k-world{--k:#3b5ba9}
 .mappick{margin-top:10px;border:1px solid var(--line);border-radius:12px;padding:10px 12px;background:var(--raise,var(--panel))}
 .mappick .mp-h{display:flex;align-items:center;gap:8px;margin-bottom:6px}.mappick .mp-h .btn{margin-left:auto;padding:2px 10px}
 .mappick .mp-list{display:flex;flex-wrap:wrap;gap:6px;max-height:220px;overflow:auto}
@@ -177,6 +177,18 @@ select.sel{background:var(--panel);border:1px solid var(--line);border-radius:8p
 .months div{display:flex;flex-direction:column;align-items:center;justify-content:flex-end;height:100%;font-size:11px;color:var(--muted);gap:4px}
 .months i{display:block;width:100%;max-width:26px;background:var(--accent);border-radius:4px 4px 0 0;min-height:2px}
 .months b{font-weight:600;color:var(--text);font-size:11px}
+/* Stats page: cool colors (greens, teals, blues, purples) */
+.coolstats{--c1:#2A78CB;--c2:#1E9E8A;--c3:#3E9A52;--c4:#5B5FC7;--c5:#2FA5C9;--c6:#8A5CC7;--c7:#2E9E6E}
+.coolstats .stat{--sc:var(--c1);border-top:3px solid var(--sc);background:color-mix(in srgb,var(--sc) 7%,var(--panel))}
+.coolstats .stat b{color:var(--sc)}
+.coolstats .stats .stat:nth-child(5n+2){--sc:var(--c2)}.coolstats .stats .stat:nth-child(5n+3){--sc:var(--c3)}.coolstats .stats .stat:nth-child(5n+4){--sc:var(--c6)}.coolstats .stats .stat:nth-child(5n+5){--sc:var(--c5)}
+.coolstats .scard{--sc:var(--c2);border-top:3px solid var(--sc)}
+.coolstats .scards .scard:nth-child(6n+2){--sc:var(--c4)}.coolstats .scards .scard:nth-child(6n+3){--sc:var(--c3)}.coolstats .scards .scard:nth-child(6n+4){--sc:var(--c1)}.coolstats .scards .scard:nth-child(6n+5){--sc:var(--c6)}.coolstats .scards .scard:nth-child(6n+6){--sc:var(--c5)}
+.coolstats .scard h3{color:color-mix(in srgb,var(--sc) 70%,var(--text))}
+.coolstats .hbar .prog>i{background:var(--bc,var(--sc))}
+.coolstats .goalcard .prog>i{background:linear-gradient(90deg,#3E9A52,#1E9E8A,#2A78CB,#8A5CC7)}
+.coolstats .goalcard .big{color:var(--sc)}
+.coolstats .worldmap .pin:hover circle,.coolstats .worldmap .pin:focus-visible circle,.coolstats .worldmap .pin.on circle{fill:var(--c6)}
 .goalcard{display:grid;grid-template-columns:1fr auto;gap:6px 16px;align-items:center}
 .goalcard .big{font-family:var(--display);font-size:34px;line-height:1}
 .goalcard .prog{grid-column:1/-1;height:12px}
@@ -737,7 +749,7 @@ function render(){
     html+= v==="listened"?renderListened():v==="ljournal"?renderJournal("album"):renderRecordWall();
   }else{
   if(db && !catalog.size) html+=`<div class="banner"><span>${(SETTINGS.sheets||{}).tbr?"Your TBR List couldn't be read. Check its link in Settings.":"Add your TBR List link in Settings to fill the Main Shelf."}</span><a class="btn primary small" href="#settings">Open Settings</a></div>`;
-  html+= v==="tbr"?renderMain() : v==="shelves"?renderShelves() : v==="series"?renderSeries() : v==="case"?renderCase() : v==="read"?renderRead() : v==="journal"?renderJournal("book") : v==="stats"?renderStats() : v==="soon"?renderSoon() : renderBooks();
+  html+= v==="tbr"?renderMain() : v==="shelves"?renderShelves() : v==="series"?renderSeries() : v==="case"?renderCase() : v==="read"?renderRead() : v==="journal"?renderJournal("book") : v==="stats"?`<div class="coolstats">${renderStats()}</div>` : v==="soon"?renderSoon() : renderBooks();
   }
   const key=colorKey(room);
   main.innerHTML=key?`<div class="with-key"><div class="view-main">${html}</div>${key}</div>`:html;
@@ -746,7 +758,7 @@ function render(){
 }
 
 /* ---------- spines ---------- */
-const APP_VERSION="Dec 28 · postcard scenes";
+const APP_VERSION="Dec 30 · cool stats colors";
 /* Phones keep an old copy of the page for a while. On open, fetch a fresh copy; if it is a newer version, reload once into it. */
 (async()=>{ try{
   const r=await fetch(location.pathname+location.search,{cache:"reload"}); if(!r.ok) return;
@@ -1217,7 +1229,7 @@ async function drawWorldMap(){
   const W = 960, H = us ? 560 : 470;
   const proj = us ? d3.geoAlbersUsa().fitSize([W,H],{type:"FeatureCollection",features:stateFeats}) : d3.geoNaturalEarth1().fitSize([W,H],{type:"FeatureCollection",features:worldFeats});
   const path = d3.geoPath(proj);
-  const accent = getComputedStyle(document.documentElement).getPropertyValue("--accent").trim()||"#b5835a";
+  const accent = us ? "#2E9E6E" : "#1E9E8A"; // map fill: green for the US, teal for the world
   const nameOf = f => f.properties.name;
   // where each place goes: the city if we know it, else its state, else its country
   const cCent = new Map(worldFeats.map(f=>[f.properties.name, mainCentroid(f)]));
@@ -1271,7 +1283,9 @@ function statsFor(yr){
     burn:tally(list,b=>b.burn), ending:tally(list,b=>b.ending), pov:tally(list,b=>/^first/i.test(b.pov||"")?"First Person":b.pov),
     fives:rated.filter(b=>Number(b.rating)>=5) };
 }
-const SPLIT_COL=["var(--accent)","#7B4BB5","#2F6FC0","#3E9A52","#D33A3A","#E8862A","#8a8076"];
+const SPLIT_COL=["#2A78CB","#1E9E8A","#8A5CC7","#3E9A52","#2FA5C9","#5B5FC7","#7f8a99"];
+// Jan→Dec walks the cool colors: greens, teals, blues, then purples
+const MONTH_COL=["#3E9A52","#2E9E6E","#1E9E8A","#1F9AA8","#2FA5C9","#2A8BD0","#2A78CB","#3F6FD3","#5B5FC7","#6E58C4","#8A5CC7","#7A4FB0"];
 function splitHTML(items){
   const tot=items.reduce((t,x)=>t+x.n,0); if(!tot) return `<p class="meta">Nothing logged yet.</p>`;
   const top=items.slice(0,6); const rest=tot-top.reduce((t,x)=>t+x.n,0); if(rest>0) top.push({name:"Other",n:rest});
@@ -1305,7 +1319,7 @@ function renderStats(){
     <div class="stat"><b>${st.avgRating?st.avgRating.toFixed(2):"–"}</b><span>average rating${st.rated?` (${st.rated} rated)`:""}</span></div>
     ${st.dnf?`<div class="stat"><b>${st.dnf}</b><span>did not finish</span></div>`:""}
   </div><div class="scards">`;
-  if(yr!=="all"){ const mx=Math.max(1,...st.months); out+=`<div class="scard"><h3>Books per month</h3><div class="months">${st.months.map((n,i)=>`<div><b>${n||""}</b><i style="height:${n/mx*100}%"></i>${"JFMAMJJASOND"[i]}</div>`).join("")}</div></div>`; }
+  if(yr!=="all"){ const mx=Math.max(1,...st.months); out+=`<div class="scard"><h3>Books per month</h3><div class="months">${st.months.map((n,i)=>`<div><b>${n||""}</b><i style="height:${n/mx*100}%;background:${MONTH_COL[i]}"></i>${"JFMAMJJASOND"[i]}</div>`).join("")}</div></div>`; }
   out+=`<div class="scard"><h3>Top tropes</h3>${barsHTML(st.tropes,8)}</div>
     <div class="scard"><h3>Top genres</h3>${barsHTML(st.genres,6,genreColor)}</div>
     <div class="scard"><h3>Burn pace</h3>${splitHTML(st.burn)}<h3 style="margin-top:16px">Endings</h3>${splitHTML(st.ending)}<h3 style="margin-top:16px">POV</h3>${splitHTML(st.pov)}</div>
