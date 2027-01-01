@@ -758,7 +758,7 @@ function render(){
 }
 
 /* ---------- spines ---------- */
-const APP_VERSION="Dec 31 · England on the map";
+const APP_VERSION="Jan 1 · authors map by author";
 /* Phones keep an old copy of the page for a while. On open, fetch a fresh copy; if it is a newer version, reload once into it. */
 (async()=>{ try{
   const r=await fetch(location.pathname+location.search,{cache:"reload"}); if(!r.ok) return;
@@ -1084,9 +1084,14 @@ function mapEntries(mode, scope){
   const list = books().filter(b=>scope==="all"?true:b.status==="read");
   const out = []; let none = 0;
   for(const b of list){
-    const raw = mode==="authors" ? authorsOf(b).map(a=>a.country) : [b.setting];
+    if(mode==="authors"){
+      const ps = authorsOf(b).map(a=>({ a:a.name, p:parsePlace(a.country) })).filter(x=>x.p);
+      if(!ps.length){ none++; continue; }
+      ps.forEach(x=>out.push({ b, p:x.p, a:x.a, ak:nkey(x.a) }));
+      continue;
+    }
     const seen = new Set(), ps = [];
-    for(const r of raw){ const p = parsePlace(r); if(p && !seen.has(p.label)){ seen.add(p.label); ps.push(p); } }
+    for(const r of [b.setting]){ const p = parsePlace(r); if(p && !seen.has(p.label)){ seen.add(p.label); ps.push(p); } }
     if(!ps.length){ none++; continue; }
     ps.forEach(p=>out.push({ b, p }));
   }
@@ -1096,12 +1101,18 @@ function mapSummary(mode, scope, region){
   const all = mapEntries(mode, scope);
   const us = region==="us";
   const entries = us ? all.entries.filter(e=>e.p.country==="United States of America") : all.entries;
-  const m = new Map(), booksWith = new Set(); let noState = 0;
+  const m = new Map(), booksWith = new Set(), noSet = new Set();
   for(const e of entries){
     const k = us ? e.p.state : e.p.country;
-    if(!k){ noState++; continue; }
-    booksWith.add(e.b.id);
-    const x = m.get(k) || { name:k, ids:new Set() }; x.ids.add(e.b.id); m.set(k, x);
+    if(!k){ noSet.add(e.ak||e.b.id); continue; }
+    const id = e.ak || e.b.id; // authors mode counts each author once
+    booksWith.add(id);
+    const x = m.get(k) || { name:k, ids:new Set() }; x.ids.add(id); m.set(k, x);
+  }
+  const noState = noSet.size;
+  if(mode==="authors"){ // how many authors there are in all, for the note
+    const allA = new Set(); books().filter(b=>scope==="all"?true:b.status==="read").forEach(b=>splitAuthors(b.author).forEach(n=>allA.add(nkey(n))));
+    return { counts:[...m.values()].map(x=>({ name:x.name, n:x.ids.size })).sort((a,b)=>b.n-a.n||a.name.localeCompare(b.name)), entries, withPlace:booksWith.size, total:allA.size, noState, authors:true };
   }
   const counts = [...m.values()].map(x=>({ name:x.name, n:x.ids.size })).sort((a,b)=>b.n-a.n||a.name.localeCompare(b.name));
   return { counts, entries, withPlace:booksWith.size, total:all.total, noState };
@@ -1114,9 +1125,13 @@ function worldCardHTML(){
   const us = region==="us";
   const what = mode==="authors"?"author home places":"book settings";
   const unit = us ? (s.counts.length===1?"state":"states") : (s.counts.length===1?"country":"countries");
-  const note = us
-    ? `${s.withPlace.toLocaleString()} of ${s.total.toLocaleString()} books ${mode==="authors"?"have an author with a US state on your Authors tab":"are set in a US state"}.${s.noState?` ${s.noState.toLocaleString()} more ${s.noState===1?"just says":"just say"} “United States”, so ${s.noState===1?"it can't":"they can't"} go on a state yet.`:""}`
-    : `${s.withPlace.toLocaleString()} of ${s.total.toLocaleString()} books have ${mode==="authors"?"an author country on your Authors tab":"a Setting filled in"}.${s.withPlace<s.total?" Fill in more on your sheet to grow the map.":""}`;
+  const note = mode==="authors"
+    ? (us
+      ? `${s.withPlace.toLocaleString()} ${s.withPlace===1?"author is":"authors are"} from a US state on your Authors tab.${s.noState?` ${s.noState.toLocaleString()} more ${s.noState===1?"just says":"just say"} “United States”, so ${s.noState===1?"they can't":"they can't"} go on a state yet.`:""}`
+      : `${s.withPlace.toLocaleString()} of ${s.total.toLocaleString()} authors have a home place on your Authors tab.${s.withPlace<s.total?" Fill in more on your sheet to grow the map.":""}`)
+    : us
+    ? `${s.withPlace.toLocaleString()} of ${s.total.toLocaleString()} books are set in a US state.${s.noState?` ${s.noState.toLocaleString()} more ${s.noState===1?"just says":"just say"} “United States”, so ${s.noState===1?"it can't":"they can't"} go on a state yet.`:""}`
+    : `${s.withPlace.toLocaleString()} of ${s.total.toLocaleString()} books have a Setting filled in.${s.withPlace<s.total?" Fill in more on your sheet to grow the map.":""}`;
   return `<div class="scard" style="grid-column:1/-1"><div style="display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;margin-bottom:10px">
       <h3 style="margin:0">${us?"Across the US":"Around the world"} · ${s.counts.length} ${unit}</h3>
       <div class="toolbar" style="margin:0">
@@ -1126,7 +1141,7 @@ function worldCardHTML(){
       </div></div>
     <div id="world-map" class="worldmap" aria-label="${us?"US":"World"} map of ${esc(what)}"><p class="meta">Loading map…</p></div>
     <div id="map-pick" class="mappick" hidden></div>
-    <p class="meta" style="margin:8px 0 12px">${note} Pins mark each place; tap one to see its books.</p>
+    <p class="meta" style="margin:8px 0 12px">${note} Pins mark each place; tap one to see its ${mode==="authors"?"authors":"books"}.</p>
     <div class="worldlist">${barsHTML(s.counts.map(c=>({name:COUNTRY_SHORT[c.name]||c.name,n:c.n})),12)}</div></div>`;
 }
 const FIC_KINDS = { campus:{ icon:"🎓", label:"Campuses", one:"Campus" }, town:{ icon:"🏡", label:"Towns & cities", one:"Hometown" }, world:{ icon:"🐉", label:"Other worlds", one:"Another world" } };
@@ -1248,23 +1263,36 @@ async function drawWorldMap(){
   for(const e of s.entries){
     const loc = locate(e.p); if(!loc) continue;
     const xy = proj(loc.ll); if(!xy) continue;
-    const k = loc.where; const pin = pins.get(k) || { where:k, xy, books:new Map() }; pin.books.set(e.b.id, e.b); pins.set(k, pin);
+    const k = loc.where; const pin = pins.get(k) || { where:k, xy, books:new Map(), authors:new Map() }; pins.set(k, pin);
+    if(s.authors){ // one entry per author, with how many of their books are on the list
+      const a = pin.authors.get(e.ak) || { name:e.a, ids:new Set() }; a.ids.add(e.b.id); pin.authors.set(e.ak, a);
+      pin.books.set(e.ak, e.b); // pin size = number of authors
+    } else pin.books.set(e.b.id, e.b);
   }
+  const unitOf = n => s.authors ? (n===1?"author":"authors") : (n===1?"book":"books");
+  const namesOf = p => s.authors ? [...p.authors.values()].map(a=>a.name) : [...p.books.values()].map(b=>b.title);
   const pinList = [...pins.values()].sort((a,b)=>b.books.size-a.books.size); // big pins under small ones
   const pmax = Math.max(1,...pinList.map(p=>p.books.size));
   const rOf = n => (us?4:3) + (us?9:7)*Math.sqrt(n/pmax);
   el.innerHTML = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${us?"US":"World"} map"><g>${feats.map(f=>{ const n=by.get(nameOf(f))||0; const op=n?0.25+0.75*Math.sqrt(n/max):0;
-    return `<path d="${path(f)}" fill="${n?accent:"var(--line)"}" fill-opacity="${n?op.toFixed(2):1}" stroke="var(--panel)" stroke-width="${us?0.8:0.5}"><title>${esc(nameOf(f))}${n?": "+n+(n===1?" book":" books"):""}</title></path>`; }).join("")}</g>
-    <g class="pins">${pinList.map((p,i)=>{ const n=p.books.size; const titles=[...p.books.values()].slice(0,6).map(b=>b.title).join(", ")+(n>6?"…":"");
-      return `<g class="pin" data-pin="${i}" tabindex="0" role="button" aria-label="${esc(p.where)}: ${n} ${n===1?"book":"books"}"><circle cx="${p.xy[0].toFixed(1)}" cy="${p.xy[1].toFixed(1)}" r="${rOf(n).toFixed(1)}"/>${n>1&&rOf(n)>=8?`<text x="${p.xy[0].toFixed(1)}" y="${(p.xy[1]+3.5).toFixed(1)}">${n}</text>`:""}<title>${esc(p.where)} · ${n} ${n===1?"book":"books"}: ${esc(titles)}</title></g>`; }).join("")}</g></svg>`;
+    return `<path d="${path(f)}" fill="${n?accent:"var(--line)"}" fill-opacity="${n?op.toFixed(2):1}" stroke="var(--panel)" stroke-width="${us?0.8:0.5}"><title>${esc(nameOf(f))}${n?": "+n+" "+unitOf(n):""}</title></path>`; }).join("")}</g>
+    <g class="pins">${pinList.map((p,i)=>{ const n=p.books.size; const titles=namesOf(p).slice(0,6).join(", ")+(n>6?"…":"");
+      return `<g class="pin" data-pin="${i}" tabindex="0" role="button" aria-label="${esc(p.where)}: ${n} ${unitOf(n)}"><circle cx="${p.xy[0].toFixed(1)}" cy="${p.xy[1].toFixed(1)}" r="${rOf(n).toFixed(1)}"/>${n>1&&rOf(n)>=8?`<text x="${p.xy[0].toFixed(1)}" y="${(p.xy[1]+3.5).toFixed(1)}">${n}</text>`:""}<title>${esc(p.where)} · ${n} ${unitOf(n)}: ${esc(titles)}</title></g>`; }).join("")}</g></svg>`;
   const pick = document.getElementById("map-pick");
   const show = i => {
     const p = pinList[i]; if(!p||!pick) return;
     el.querySelectorAll(".pin.on").forEach(x=>x.classList.remove("on")); const g = el.querySelector(`[data-pin="${i}"]`); if(g) g.classList.add("on");
-    const bs = [...p.books.values()].sort((a,b)=>a.title.localeCompare(b.title));
     pick.hidden = false;
-    pick.innerHTML = `<div class="mp-h"><b>${esc(p.where)}</b> <span class="meta">${bs.length} ${bs.length===1?"book":"books"}</span><button class="btn" type="button" id="mp-x" aria-label="Close">✕</button></div><div class="mp-list">${bs.map(b=>`<button type="button" class="mp-b" data-open="${esc(b.id)}"><span class="dot" style="background:${genreColor(b.genre)}"></span>${esc(b.title)}<small>${esc(b.author)}</small></button>`).join("")}</div>`;
-    pick.querySelectorAll("[data-open]").forEach(b=>b.addEventListener("click",()=>openDetail(b.dataset.open)));
+    if(s.authors){
+      const as = [...p.authors.values()].sort((a,b)=>b.ids.size-a.ids.size||lastName(a.name).localeCompare(lastName(b.name)));
+      const word = (ui.worldScope||"read")==="all" ? (n=>n===1?"book":"books") : (n=>"read");
+      pick.innerHTML = `<div class="mp-h"><b>${esc(p.where)}</b> <span class="meta">${as.length} ${unitOf(as.length)}</span><button class="btn" type="button" id="mp-x" aria-label="Close">✕</button></div><div class="mp-list">${as.map(a=>`<button type="button" class="mp-b" data-author="${esc(a.name)}" title="See ${esc(a.name)}'s books">${esc(a.name)}<small>${a.ids.size} ${word(a.ids.size)}</small></button>`).join("")}</div>`;
+      pick.querySelectorAll("[data-author]").forEach(b=>b.addEventListener("click",()=>{ ui.search=b.dataset.author; ui.filter="all"; location.hash="books"; render(); }));
+    } else {
+      const bs = [...p.books.values()].sort((a,b)=>a.title.localeCompare(b.title));
+      pick.innerHTML = `<div class="mp-h"><b>${esc(p.where)}</b> <span class="meta">${bs.length} ${unitOf(bs.length)}</span><button class="btn" type="button" id="mp-x" aria-label="Close">✕</button></div><div class="mp-list">${bs.map(b=>`<button type="button" class="mp-b" data-open="${esc(b.id)}"><span class="dot" style="background:${genreColor(b.genre)}"></span>${esc(b.title)}<small>${esc(b.author)}</small></button>`).join("")}</div>`;
+      pick.querySelectorAll("[data-open]").forEach(b=>b.addEventListener("click",()=>openDetail(b.dataset.open)));
+    }
     pick.querySelector("#mp-x").addEventListener("click",()=>{ pick.hidden=true; el.querySelectorAll(".pin.on").forEach(x=>x.classList.remove("on")); });
   };
   el.querySelectorAll(".pin").forEach(g=>{ const i=+g.dataset.pin; g.addEventListener("click",()=>show(i)); g.addEventListener("keydown",ev=>{ if(ev.key==="Enter"||ev.key===" "){ ev.preventDefault(); show(i); } }); });
