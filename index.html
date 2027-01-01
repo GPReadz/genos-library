@@ -758,7 +758,7 @@ function render(){
 }
 
 /* ---------- spines ---------- */
-const APP_VERSION="Dec 30 · cool stats colors";
+const APP_VERSION="Dec 31 · England on the map";
 /* Phones keep an old copy of the page for a while. On open, fetch a fresh copy; if it is a newer version, reload once into it. */
 (async()=>{ try{
   const r=await fetch(location.pathname+location.search,{cache:"reload"}); if(!r.ok) return;
@@ -1030,8 +1030,9 @@ const COUNTRY_ALIAS = {"usa":"United States of America","us":"United States of A
   "uk":"United Kingdom","u.k.":"United Kingdom","england":"United Kingdom","scotland":"United Kingdom","wales":"United Kingdom","northern ireland":"United Kingdom","britain":"United Kingdom","great britain":"United Kingdom","the united kingdom":"United Kingdom",
   "korea":"South Korea","republic of korea":"South Korea","czech republic":"Czechia","holland":"Netherlands","the netherlands":"Netherlands","russian federation":"Russia","uae":"United Arab Emirates","dubai":"United Arab Emirates"};
 /* The country part of a setting or author country ("Toronto, Ontario, Canada" → "Canada"). */
+const dropYears = s => String(s||"").split(",").map(x=>x.trim()).filter(x=>x && !/^(c\.\s*)?\d{3,4}s?$/i.test(x)).join(", ");
 function countryName(s){
-  const parts = String(s||"").split(",").map(x=>x.trim()).filter(Boolean); if(!parts.length) return "";
+  const parts = dropYears(s).split(",").map(x=>x.trim()).filter(Boolean); if(!parts.length) return "";
   let c = parts[parts.length-1].replace(/^in\s+/i,"");
   const k = c.toLowerCase();
   if(COUNTRY_ALIAS[k]) return COUNTRY_ALIAS[k];
@@ -1061,9 +1062,11 @@ function fictionKind(name){
 }
 function parsePlace(s){
   const fic = parseFictional(s); if(fic){ if(!fic.anchor) return null; s = fic.anchor; }
+  s = dropYears(s);
   const country = countryName(s); if(!country) return null;
   const parts = String(s||"").split(",").map(x=>x.trim()).filter(Boolean);
   const last = parts[parts.length-1];
+  const nation = country==="United Kingdom" && /^(england|scotland|wales|northern ireland)$/i.test(last) ? titleCase(last) : "";
   const pre = (US_STATE_RE.test(last)||CA_PROV_RE.test(last)) ? parts.slice() : parts.slice(0,-1);
   let state = "", city = "";
   if(country==="United States of America"){
@@ -1073,7 +1076,7 @@ function parsePlace(s){
     else city = pre[0]||"";
   } else city = pre.length ? pre[0] : "";
   if(/fictional|fantasy|unknown|various/i.test(city)) city = "";
-  const label = [city, state, COUNTRY_SHORT[country]||country].filter(Boolean).join(", ");
+  const label = [city, state, nation || COUNTRY_SHORT[country]||country].filter(Boolean).join(", ");
   return { country, state, city, label };
 }
 /* Each book's places for the map: its setting, or its authors' home places. */
