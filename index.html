@@ -758,7 +758,7 @@ function render(){
 }
 
 /* ---------- spines ---------- */
-const APP_VERSION="Jan 1 · authors map by author";
+const APP_VERSION="Jan 1 · book details fix";
 /* Phones keep an old copy of the page for a while. On open, fetch a fresh copy; if it is a newer version, reload once into it. */
 (async()=>{ try{
   const r=await fetch(location.pathname+location.search,{cache:"reload"}); if(!r.ok) return;
@@ -1020,7 +1020,7 @@ function buildAuthors(tab){
 }
 function splitAuthors(a){ return String(a||"").split(/\s*&\s*|\s+and\s+|\s*,\s*(?!(?:Jr|Sr|PhD)\b)/).map(x=>x.trim()).filter(x=>x&&!/^(phd|jr\.?|sr\.?)$/i.test(x)); }
 function authorsOf(b){ return splitAuthors(b.author).map(n=>authorInfo.get(nkey(n))||{name:n,gender:"",country:""}); }
-function authorFact(b){
+function authorFact(b, fact){
   const list = authorsOf(b).filter(a=>a.country||a.gender); if(!list.length) return "";
   return fact(list.length>1?"Authors":"Author", list.map(a=>esc(a.name)+(a.country||a.gender?` <span class="meta">(${esc([a.gender,a.country].filter(Boolean).join(", "))})</span>`:"")).join("<br>"));
 }
@@ -1740,7 +1740,7 @@ function openDetail(id){
       <dl class="facts">
         ${fact("Page count",b.pages?Number(b.pages).toLocaleString():"")}
         ${fact("Publication date",esc(b.published))}
-        ${fact("POV",esc(b.pov))}${b.setting?fact("Setting",esc(b.setting)):""}${authorFact(b)}${b.mcs?fact("Main characters",esc(b.mcs)):""}${b.spice?fact("Spice level",esc(b.spice)+" / 5"):""}
+        ${fact("POV",esc(b.pov))}${b.setting?fact("Setting",esc(b.setting)):""}${authorFact(b, fact)}${b.mcs?fact("Main characters",esc(b.mcs)):""}${b.spice?fact("Spice level",esc(b.spice)+" / 5"):""}
         ${fact("Genre",b.genre?`<span style="display:inline-flex;align-items:center;gap:6px"><span class="dot" style="background:${c}"></span>${esc(b.genre)}</span>`:"")}
         ${fact("Series",b.seriesName?`<button class="linkish" type="button" id="goseries">${esc(b.seriesName)}</button>`:(b.fromSheet?"Standalone":""))}
         ${fact("Books in series",esc(b.seriesCount))}
